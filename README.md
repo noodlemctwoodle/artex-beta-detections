@@ -20,10 +20,10 @@ its part is published.
 
 | Part | Published | What it covers |
 | --- | --- | --- |
-| [Part 1: Unboxing ARTEX](BLOG-PART-1-URL) | 22 December 2026 | What ARTEX is, why attackers took to it, and what it did to a static site |
-| [Part 2: Down the rabbit hole](BLOG-PART-2-URL) | 29 December 2026 | Running it on local and hosted models against a test estate, and what it reached |
-| [Part 3: Caught in the act](BLOG-PART-3-URL) | 5 January 2027 | The alerts Defender raised on its own, the gaps, and the rules in this repository that fill them |
-| [Part 4: Don't trust the page](BLOG-PART-4-URL) | 12 January 2027 | Canary instructions, a decoy API and a home-made human check, and the web-trap rules that watch them |
+| [Part 1: Unboxing ARTEX](https://sentinel.blog/artex-part-1-unboxing-artex/) | 22 December 2026 | What ARTEX is and why attackers took to it |
+| [Part 2: Down the rabbit hole](https://sentinel.blog/artex-part-2-down-the-rabbit-hole/) | 29 December 2026 | First runs at home, then local and hosted models against a test estate, and what it reached |
+| [Part 3: Caught in the act](https://sentinel.blog/artex-part-3-caught-in-the-act/) | 5 January 2027 | The alerts Defender raised on its own, the gaps, and the rules in this repository that fill them |
+| [Part 4: Don't trust the page](https://sentinel.blog/artex-part-4-dont-trust-the-page/) | 12 January 2027 | Canary instructions, a decoy API and a home-made human check, and the web-trap rules that watch them |
 
 ## What's here
 
