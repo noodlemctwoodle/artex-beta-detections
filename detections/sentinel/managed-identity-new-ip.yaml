@@ -1,20 +1,18 @@
-key: managed-identity-new-ip
+id: "cb16cf73-24c9-5ecc-98dd-69a89741bec3"
 name: "[ARTEX] Managed identity sign-in from a new IP"
-kind: Scheduled
-version: 1.0.0
-severity: High
-description: |-
-  A managed-identity token is used to sign in from a source IP never seen for that identity in the
-  prior 14 days. Pairs with the IMDS token-theft detection: ARTEX steals a managed-identity token
-  from a server via the metadata endpoint (169.254.169.254) and replays it from its own egress, so
-  the same identity suddenly authenticates from a new address. Generic / cloud-wide. Alert-only.
+description: |
+  A managed identity signing in from an IP address not seen for that identity in the previous 14 days.
+  It pairs with the IMDS token request detection. ARTEX takes a managed-identity token from a server
+  through the metadata endpoint (169.254.169.254) and replays it from its own egress, so the identity
+  suddenly authenticates from a new address. Alert-only: raises an alert, takes no automated action.
+severity: "High"
 requiredDataConnectors:
   - connectorId: AzureActiveDirectory
     dataTypes:
       - AADManagedIdentitySignInLogs
-queryFrequency: PT1H
-queryPeriod: P14D
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "P14D"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - CredentialAccess
@@ -22,23 +20,7 @@ tactics:
 relevantTechniques:
   - T1552.005
   - T1078.004
-customDetails:
-  ServicePrincipalId: ServicePrincipalId
-  ResourceDisplayName: ResourceDisplayName
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: IPAddress
-  - entityType: Account
-    fieldMappings:
-      - identifier: FullName
-        columnName: ServicePrincipalName
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   let lookback = 14d;
   let known = AADManagedIdentitySignInLogs
       | where TimeGenerated between (ago(lookback) .. ago(1h))
@@ -53,3 +35,21 @@ query: |-
   | join kind=leftanti known on ServicePrincipalId, IPAddress
   | project TimeGenerated, ServicePrincipalName = tostring(column_ifexists("ServicePrincipalName", "")),
             ServicePrincipalId, IPAddress, ResourceDisplayName = tostring(column_ifexists("ResourceDisplayName", ""))
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: IPAddress
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: ServicePrincipalName
+customDetails:
+  ServicePrincipalId: ServicePrincipalId
+  ResourceDisplayName: ResourceDisplayName
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

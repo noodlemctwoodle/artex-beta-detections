@@ -1,6 +1,6 @@
 id: "037d4ca1-5f1e-5c47-aa0c-58d981c13fa0"
 name: "[ARTEX] Accounts created seconds apart, numbered or placeholder names"
-description: "FBI: account creation within seconds. Astra/Mandiant: incrementing markers in account names. Google: ArtexProbe account names. Strobes: placeholder values like test@example.com. Covers Entra (AuditLogs) and AD/local (SecurityEvent 4720). Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
+description: "Accounts created seconds apart with numbered or placeholder names, in Entra (AuditLogs) and in Active Directory or local accounts (SecurityEvent 4720). The FBI reported account creation within seconds, Astra and Mandiant reported incrementing markers in account names, Google reported ArtexProbe account names, and Strobes reported placeholder values such as test@example.com. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let Window = 5m;

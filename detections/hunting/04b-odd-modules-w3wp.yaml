@@ -1,6 +1,6 @@
 id: "704a8c2a-4a42-5183-a15a-46e71e9170cf"
 name: "[ARTEX] Odd modules loaded into w3wp"
-description: "m15.dll (Binary Defense) and DLLs loaded from temp/ProgramData/user paths. Huntress's machine-key stealer runs purely in memory, so this will NOT catch that one. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "DLLs loaded into the IIS worker (w3wp.exe) from temp, ProgramData, user or PerfLogs folders, plus m15.dll, reported by Binary Defense. Web applications load their modules from their own folders, so anything from those paths is worth a look. Huntress's machine-key stealer runs only in memory and will not show up here. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   DeviceImageLoadEvents

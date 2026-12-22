@@ -1,54 +1,26 @@
-key: agentic-three-tactics-15min
+id: "acb36e35-b4c4-594e-9903-e07e0e9db957"
 name: "[ARTEX] Three ATT&CK tactics on one host, account or address in 15 minutes"
-kind: Scheduled
-version: 1.0.0
-severity: Medium
-description: |-
-  Alerts from three or more different rules, covering three or more ATT&CK tactics, name the same
-  host, account or IP and all their activity fits in one 15-minute window. A person working by
-  hand rarely moves from first probe to credentials to the next system this fast; an agent does.
-  A framework-agnostic behavioural signal that correlates the range's own alerts. Alert-only.
-  Source: ThreatDefence agentic-attack-detections (MIT) — https://github.com/ThreatDefence/agentic-attack-detections
-source: "ThreatDefence agentic-attack-detections (MIT) — https://github.com/ThreatDefence/agentic-attack-detections"
+description: |
+  Alerts from three or more different rules, covering three or more ATT&CK tactics, that name the same
+  host, account or IP address within one 15-minute window. People working by hand rarely get from a
+  first probe to credentials to the next system that quickly, and agents often do. It works from your
+  existing alerts, so it does not depend on any one attack framework. Alert-only: raises an alert,
+  takes no automated action.
+
+  Source: ThreatDefence agentic-attack-detections (MIT),
+  https://github.com/ThreatDefence/agentic-attack-detections
+severity: "Medium"
 requiredDataConnectors:
   - connectorId: AzureSentinel
     dataTypes:
       - SecurityAlert
-queryFrequency: PT15M
-queryPeriod: PT4H
-triggerOperator: gt
+queryFrequency: "PT15M"
+queryPeriod: "PT4H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics: []
 relevantTechniques: []
-customDetails:
-  EntityType: EntityType
-  EntityName: EntityName
-  TacticCount: TacticCount
-  TacticsSeen: TacticsSeen
-  Rules: Rules
-  Alerts: Alerts
-  Products: Products
-  FirstActivity: FirstActivity
-  LastActivity: LastActivity
-  NewestAlert: NewestAlert
-entityMappings:
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: HostName
-  - entityType: Account
-    fieldMappings:
-      - identifier: Name
-        columnName: AccountName
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: IPAddress
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   let Window = 15m;
   let Step = 5m;
   let MinTactics = 3;
@@ -81,3 +53,33 @@ query: |-
   | summarize arg_max(TacticCount, *) by EntityType, EntityName
   | extend HostName = iff(EntityType == "host", EntityName, ""), AccountName = iff(EntityType == "account", EntityName, ""), IPAddress = iff(EntityType == "ip", EntityName, "")
   | project EntityType, EntityName, TacticCount, TacticsSeen, Rules, Alerts, Products, FirstActivity, LastActivity, NewestAlert, HostName, AccountName, IPAddress
+entityMappings:
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: HostName
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: AccountName
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: IPAddress
+customDetails:
+  EntityType: EntityType
+  EntityName: EntityName
+  TacticCount: TacticCount
+  TacticsSeen: TacticsSeen
+  Rules: Rules
+  Alerts: Alerts
+  Products: Products
+  FirstActivity: FirstActivity
+  LastActivity: LastActivity
+  NewestAlert: NewestAlert
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

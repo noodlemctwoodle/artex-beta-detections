@@ -1,6 +1,6 @@
 id: "1a3d9236-0e6b-52c6-805e-f0d40917f87a"
 name: "[ARTEX] LLM API traffic from servers that have no reason to make it"
-description: "Strobes: outbound connections to LLM endpoints from hosts with no reason to make them. Covers a compromised server used as an agent host, and an ARTEX console somebody stood up on a server. Ollama's default port 11434 is included for self-hosted models. Add your AI-enabled apps to the Approved lists. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Outbound connections to LLM endpoints from servers with no reason to make them, a pattern Strobes describes. This covers a compromised server used as an agent host and an ARTEX console someone set up on a server. Ollama's default port 11434 is included for self-hosted models. Add your AI-enabled apps to the Approved lists. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let LlmEndpoints = dynamic([

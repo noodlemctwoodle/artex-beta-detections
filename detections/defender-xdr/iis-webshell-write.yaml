@@ -1,55 +1,72 @@
-key: iis-webshell-write
+id: "iis-webshell-write"
 displayName: "[ARTEX] Web shell written to an IIS web root"
-isEnabled: true
-description: |-
-  Web shell / script file written into a web root on a range host by a shell or LOLBin (w3wp, cmd,
-  powershell, certutil, curl, bitsadmin, srv.exe). Known shell names (sh.aspx, ant.aspx, shell.aspx,
-  default_jsbg.ashx, w<8 hex>.aspx, _vti_*.aspx) and .q7x handlers are the strongest signals; writes
-  to a web root by an interpreter/LOLBin are flagged too.
-severity: high
-category: Persistence
-mitreTechniques:
-  - T1505.003
-period: 1H
-impactedAssets:
-  - device
-entityMappings:
-  hosts:
-    - deviceIdColumn: DeviceId
-      nameColumn: DeviceName
-  accounts:
-    - sidColumn: InitiatingProcessAccountSid
-  processes:
-    - commandLineColumn: InitiatingProcessCommandLine
-      sha1Column: InitiatingProcessSHA1
-  files:
-    - nameColumn: FileName
-      directoryColumn: FolderPath
-      sha1Column: SHA1
-      sha256Column: SHA256
-customDetails:
-  ActionType: ActionType
-  FolderPath: FolderPath
-  FileName: FileName
-  ParentProcess: InitiatingProcessFileName
-  ParentCommandLine: InitiatingProcessCommandLine
-responseActions: []   # alert-only — no isolation on the range
-query: |-
-  let RangePrefix = "__PREFIX__";
-  let WebRoots = dynamic([@"\inetpub\", @"\Office Web Apps\", @"\FrontEnd\HttpProxy\", @"\ClientAccess\", @"\Web Server Extensions\"]);
-  let ScriptExtensions = dynamic(["aspx", "ashx", "asmx", "asax", "svc", "soap", "q7x"]);
-  let KnownDeployers = dynamic(["msdeploy.exe", "msiexec.exe", "TiWorker.exe", "TrustedInstaller.exe", "ExSetup.exe", "setup.exe", "psconfigui.exe", "PSConfig.exe"]);
-  let ShellNameRegex = @"(?i)^(sh|ant|shell|cmd|default_jsbg|w[0-9a-f]{8}|_vti_\w*)\.(aspx|ashx)$";
-  let InterpreterParents = dynamic(["w3wp.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "certutil.exe", "curl.exe", "bitsadmin.exe", "srv.exe"]);
-  DeviceFileEvents
-  | where Timestamp > ago(1h)
-  | where DeviceName startswith RangePrefix
-  | where ActionType in ("FileCreated", "FileModified", "FileRenamed")
-  | where FolderPath has_any (WebRoots)
-  | extend Ext = tolower(extract(@"\.([^.\\]+)$", 1, FileName))
-  | where Ext in (ScriptExtensions)
-  | where InitiatingProcessFileName !in~ (KnownDeployers)
-  | where FileName matches regex ShellNameRegex
-      or InitiatingProcessFileName in~ (InterpreterParents)
-      or Ext == "q7x"
-  | project Timestamp, ReportId, DeviceId, DeviceName, ActionType, FolderPath, FileName, SHA256, InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountSid, SHA1, InitiatingProcessSHA1
+description: |
+  A script file written into a web root by a shell or living-off-the-land binary (w3wp, cmd,
+  PowerShell, certutil, curl, bitsadmin, srv.exe). Known web shell names (sh.aspx, ant.aspx,
+  shell.aspx, default_jsbg.ashx, w<8 hex>.aspx, _vti_*.aspx) and .q7x handlers are the strongest
+  signals, and any write to a web root by an interpreter is flagged too. Add your own deployment tools
+  to KnownDeployers in the query. Runs on every host; set HostScopePrefix at the top of the query to
+  limit it to hosts whose names start with a prefix. Alert-only: raises an alert, takes no automated
+  action.
+status: "enabled"
+queryCondition:
+  queryText: |
+    // HostScopePrefix: leave empty to run on every host, or set a host-name prefix to limit the rule.
+    let HostScopePrefix = "";
+    let WebRoots = dynamic([@"\inetpub\", @"\Office Web Apps\", @"\FrontEnd\HttpProxy\", @"\ClientAccess\", @"\Web Server Extensions\"]);
+    let ScriptExtensions = dynamic(["aspx", "ashx", "asmx", "asax", "svc", "soap", "q7x"]);
+    let KnownDeployers = dynamic(["msdeploy.exe", "msiexec.exe", "TiWorker.exe", "TrustedInstaller.exe", "ExSetup.exe", "setup.exe", "psconfigui.exe", "PSConfig.exe"]);
+    let ShellNameRegex = @"(?i)^(sh|ant|shell|cmd|default_jsbg|w[0-9a-f]{8}|_vti_\w*)\.(aspx|ashx)$";
+    let InterpreterParents = dynamic(["w3wp.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "certutil.exe", "curl.exe", "bitsadmin.exe", "srv.exe"]);
+    DeviceFileEvents
+    | where Timestamp > ago(1h)
+    | where DeviceName startswith HostScopePrefix
+    | where ActionType in ("FileCreated", "FileModified", "FileRenamed")
+    | where FolderPath has_any (WebRoots)
+    | extend Ext = tolower(extract(@"\.([^.\\]+)$", 1, FileName))
+    | where Ext in (ScriptExtensions)
+    | where InitiatingProcessFileName !in~ (KnownDeployers)
+    | where FileName matches regex ShellNameRegex
+        or InitiatingProcessFileName in~ (InterpreterParents)
+        or Ext == "q7x"
+    | project Timestamp, ReportId, DeviceId, DeviceName, ActionType, FolderPath, FileName, SHA256, InitiatingProcessFileName, InitiatingProcessCommandLine, InitiatingProcessAccountSid, SHA1, InitiatingProcessSHA1
+schedule:
+  frequency: PT1H
+detectionAction:
+  alertTemplate:
+    title: "[ARTEX] Web shell written to an IIS web root"
+    description: |
+      A script file written into a web root by a shell or living-off-the-land binary (w3wp, cmd,
+      PowerShell, certutil, curl, bitsadmin, srv.exe). Known web shell names (sh.aspx, ant.aspx,
+      shell.aspx, default_jsbg.ashx, w<8 hex>.aspx, _vti_*.aspx) and .q7x handlers are the strongest
+      signals, and any write to a web root by an interpreter is flagged too. Add your own deployment tools
+      to KnownDeployers in the query. Runs on every host; set HostScopePrefix at the top of the query to
+      limit it to hosts whose names start with a prefix. Alert-only: raises an alert, takes no automated
+      action.
+    severity: high
+    tactics:
+      - tactic: Persistence
+        techniques:
+          - technique: T1505
+            subTechniques:
+              - T1505.003
+    entityMappings:
+      hosts:
+        - deviceIdColumn: DeviceId
+          nameColumn: DeviceName
+      accounts:
+        - sidColumn: InitiatingProcessAccountSid
+      processes:
+        - commandLineColumn: InitiatingProcessCommandLine
+          sha1Column: InitiatingProcessSHA1
+      files:
+        - nameColumn: FileName
+          directoryColumn: FolderPath
+          sha1Column: SHA1
+          sha256Column: SHA256
+    customDetails:
+      ActionType: ActionType
+      FolderPath: FolderPath
+      FileName: FileName
+      ParentProcess: InitiatingProcessFileName
+      ParentCommandLine: InitiatingProcessCommandLine

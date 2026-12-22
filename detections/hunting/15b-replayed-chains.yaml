@@ -1,6 +1,6 @@
 id: "861e1581-ea36-5d45-8f78-6489c58d2d2a"
 name: "[ARTEX] Replayed chains: the same command shape on several IIS hosts"
-description: "Bitdefender saw one ARTEX script run 10 times across 6 servers. Normalises hex, numbers and GUID-ish strings so random file names do not split the groups. In an MSSP setup, run it with workspace() unions to see cross-tenant replays. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "The same command shape run on several IIS hosts. Bitdefender saw one ARTEX script run 10 times across 6 servers. Hex, numbers and GUID-like strings are normalised so random file names do not split the groups. An MSSP can run it with workspace() unions to find replays across tenants. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   DeviceProcessEvents

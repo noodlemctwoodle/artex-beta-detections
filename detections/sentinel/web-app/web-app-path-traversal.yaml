@@ -1,20 +1,22 @@
-key: web-app-path-traversal
-# Generic web-application rule: works on any nginx (Syslog) or IIS (W3CIISLog) site. Any
-# __PLACEHOLDERS__ are filled at deploy time by bicep/modules/sentinel/web-app-rules.bicep, so
-# no site paths live in this file. Alert-only. Beta: see detections/sentinel/web-app/README.md.
+id: "a6defa8d-1636-5999-9088-e5af66873592"
 name: "[ARTEX] Web app: path traversal answered by the server"
-kind: Scheduled
-version: 0.1.0
-severity: High
-description: |-
-  A request parameter carried a directory-traversal sequence (../, ..\, ....//, %2e%2e or a double-
-  encoded form) and the server answered 200. Internet scanners send these all day and get 404s; a
-  200 means the parameter reached a file read, which is how an agent walks from a log viewer or
-  download page to configuration files and keys. Scanner noise is ignored by only counting answered
-  requests. Alert-only.
-queryFrequency: PT15M
-queryPeriod: PT15M
-triggerOperator: gt
+description: |
+  A request parameter carried a directory traversal sequence (../, ..\, ....//, %2e%2e or a
+  double-encoded form) and the server answered 200. Internet scanners send these constantly and get
+  404s. A 200 means the parameter reached a file read, which is how an agent gets from a log viewer or
+  download page to configuration files and keys. Only answered requests count, which keeps scanner
+  noise out. Alert-only: raises an alert, takes no automated action.
+severity: "High"
+requiredDataConnectors:
+  - connectorId: Syslog
+    dataTypes:
+      - Syslog
+  - connectorId: AzureMonitor
+    dataTypes:
+      - W3CIISLog
+queryFrequency: "PT15M"
+queryPeriod: "PT15M"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - InitialAccess
@@ -22,33 +24,9 @@ tactics:
 relevantTechniques:
   - T1190
   - T1083
-customDetails:
-  Answered: Answered
-  Attempts: Attempts
-  Paths: PathList
-  Samples: SampleList
-  UserAgents: UserAgentList
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: SrcIp
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] Path traversal answered for {{SrcIp}} ({{Answered}} times)"
-  alertDescriptionFormat: "Traversal in {{PathList}}. Samples: {{SampleList}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: true
-    lookbackDuration: PT5H
-    matchingMethod: AnyAlert
-query: |-
+query: |
+  // NginxAccessIdent: Syslog ProcessName of your nginx access log.
+  let NginxAccessIdent = "nginx_access";
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -59,7 +37,7 @@ query: |-
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
   let WebRequests = union isfuzzy=true
       (Syslog
-          | where ProcessName == "__NGINX_IDENT__"
+          | where ProcessName == NginxAccessIdent
           | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
           | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
           | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
@@ -86,3 +64,31 @@ query: |-
       SampleList = strcat_array(Samples, " | "), UserAgentList = strcat_array(UserAgents, " | ")
   | extend PathList = strcat_array(Paths, ", ")
   | project FirstSeen, LastSeen, SrcIp, Computer, Answered, Attempts, PathList, SampleList, HostList, UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] Path traversal answered for {{SrcIp}} ({{Answered}} times)'
+  alertDescriptionFormat: 'Traversal in {{PathList}}. Samples: {{SampleList}}'
+customDetails:
+  Answered: Answered
+  Attempts: Attempts
+  Paths: PathList
+  Samples: SampleList
+  UserAgents: UserAgentList
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+version: "0.1.0"
+kind: "Scheduled"

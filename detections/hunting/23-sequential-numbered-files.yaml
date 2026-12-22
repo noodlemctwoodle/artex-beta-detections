@@ -1,6 +1,6 @@
 id: "bdbb46cb-4d49-5e77-be05-447dd6de1f4c"
 name: "[ARTEX] Sequentially numbered files written by web servers and shells"
-description: "FBI: sequential numeric file names. Astra/Mandiant: incrementing markers in file names and paths. Agents number their attempts (p1.txt, p2.txt, test3.aspx). Groups by device, folder, name stem and extension; flags mostly consecutive runs. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Sequentially numbered files written by web servers and shells, such as p1.txt, p2.txt or test3.aspx. Agents number their attempts, and the FBI, Astra and Mandiant have all reported sequential or incrementing names. Results are grouped by device, folder, name stem and extension, and mostly consecutive runs are flagged. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let Window = 15m;

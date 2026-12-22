@@ -1,6 +1,6 @@
 id: "ca8ed644-72f0-56a5-8c0a-ab29ff06a1e2"
 name: "[ARTEX] Self-service sign-up bursts against your own web apps"
-description: "Same pattern from the outside: one client hitting a registration endpoint repeatedly within minutes. Adjust SignupPathRegex to your apps' routes. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
+description: "One client hitting a self-service registration endpoint repeatedly within minutes, which is the outside view of the account-creation burst. Set SignupPathRegex to your apps' routes. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 7d;
   let Window = 5m;

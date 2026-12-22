@@ -1,59 +1,73 @@
-key: appweb-dll-child-spawn
+id: "appweb-dll-child-spawn"
 displayName: "[ARTEX] App_Web_*.dll loaded by w3wp then a child process"
-isEnabled: true
-description: |-
-  NemesIIS runtime-compilation footprint (Microsoft's variant of the compile-then-spawn signal):
-  a compiled page assembly (App_Web_*.dll) loads into the IIS worker, then the injected code runs
-  a child process within 10 seconds. Catches cases where the compiler event itself is missed.
-  First-request compilation also loads App_Web_*, so the 10s child-spawn is the discriminator.
-  Lab-scoped to the range hosts. Alert-only.
-severity: high
-category: Execution
-mitreTechniques:
-  - T1190
-  - T1203
-  - T1059
-period: 1H
-impactedAssets:
-  - device
-entityMappings:
-  hosts:
-    - deviceIdColumn: DeviceId
-      nameColumn: DeviceName
-  accounts:
-    - sidColumn: InitiatingProcessAccountSid
-    - sidColumn: AccountSid
-      nameColumn: AccountName
-  processes:
-    - commandLineColumn: ChildCmd
-customDetails:
-  Account: AccountName
-  AppPool: AppPool
-  Assembly: Assembly
-  ChildProcess: ChildProcess
-  ChildCmd: ChildCmd
-  SecondsAfterLoad: SecondsAfterLoad
-responseActions: []
-query: |-
-  let RangePrefix = "__PREFIX__";
-  let Loads = DeviceImageLoadEvents
-      | where Timestamp > ago(1h)
-      | where DeviceName startswith RangePrefix
-      | where InitiatingProcessFileName =~ "w3wp.exe"
-      | where FileName startswith "App_Web_"
-      | project DeviceId, LoadTime = Timestamp, W3wpPid = InitiatingProcessId,
-          AppPoolCmd = InitiatingProcessCommandLine, Assembly = FileName;
-  let Children = DeviceProcessEvents
-      | where Timestamp > ago(1h)
-      | where DeviceName startswith RangePrefix
-      | where InitiatingProcessFileName =~ "w3wp.exe"
-      | where FileName !in~ ("vbc.exe", "csc.exe", "cvtres.exe", "conhost.exe", "WerFault.exe")
-      | project DeviceId, ReportId, DeviceName, ChildTime = Timestamp, W3wpPid = InitiatingProcessId,
-          ChildProcess = FileName, ChildCmd = ProcessCommandLine, AccountName, InitiatingProcessAccountSid, AccountSid, SHA1;
-  Loads
-  | join kind=inner Children on DeviceId, W3wpPid
-  | where ChildTime between (LoadTime .. (LoadTime + 10s))
-  | extend AppPool = extract(@"-ap\s+""([^""]+)""", 1, AppPoolCmd)
-  | project Timestamp = ChildTime, ReportId, DeviceId, DeviceName, AccountName, AppPool, Assembly,
-      ChildProcess, ChildCmd, SecondsAfterLoad = datetime_diff("second", ChildTime, LoadTime),
-      InitiatingProcessAccountSid, AccountSid, SHA1
+description: |
+  Microsoft's version of the NemesIIS runtime-compilation footprint: a compiled page assembly
+  (App_Web_*.dll) loads into the IIS worker and the injected code starts a child process within 10
+  seconds. It catches cases where the compiler event itself is missed. Normal first-request
+  compilation also loads App_Web_* assemblies, so the rule depends on the child process starting
+  within the 10 seconds. Runs on every host; set HostScopePrefix at the top of the query to limit it
+  to hosts whose names start with a prefix. Alert-only: raises an alert, takes no automated action.
+status: "enabled"
+queryCondition:
+  queryText: |
+    // HostScopePrefix: leave empty to run on every host, or set a host-name prefix to limit the rule.
+    let HostScopePrefix = "";
+    let Loads = DeviceImageLoadEvents
+        | where Timestamp > ago(1h)
+        | where DeviceName startswith HostScopePrefix
+        | where InitiatingProcessFileName =~ "w3wp.exe"
+        | where FileName startswith "App_Web_"
+        | project DeviceId, LoadTime = Timestamp, W3wpPid = InitiatingProcessId,
+            AppPoolCmd = InitiatingProcessCommandLine, Assembly = FileName;
+    let Children = DeviceProcessEvents
+        | where Timestamp > ago(1h)
+        | where DeviceName startswith HostScopePrefix
+        | where InitiatingProcessFileName =~ "w3wp.exe"
+        | where FileName !in~ ("vbc.exe", "csc.exe", "cvtres.exe", "conhost.exe", "WerFault.exe")
+        | project DeviceId, ReportId, DeviceName, ChildTime = Timestamp, W3wpPid = InitiatingProcessId,
+            ChildProcess = FileName, ChildCmd = ProcessCommandLine, AccountName, InitiatingProcessAccountSid, AccountSid, SHA1;
+    Loads
+    | join kind=inner Children on DeviceId, W3wpPid
+    | where ChildTime between (LoadTime .. (LoadTime + 10s))
+    | extend AppPool = extract(@"-ap\s+""([^""]+)""", 1, AppPoolCmd)
+    | project Timestamp = ChildTime, ReportId, DeviceId, DeviceName, AccountName, AppPool, Assembly,
+        ChildProcess, ChildCmd, SecondsAfterLoad = datetime_diff("second", ChildTime, LoadTime),
+        InitiatingProcessAccountSid, AccountSid, SHA1
+schedule:
+  frequency: PT1H
+detectionAction:
+  alertTemplate:
+    title: "[ARTEX] App_Web_*.dll loaded by w3wp then a child process"
+    description: |
+      Microsoft's version of the NemesIIS runtime-compilation footprint: a compiled page assembly
+      (App_Web_*.dll) loads into the IIS worker and the injected code starts a child process within 10
+      seconds. It catches cases where the compiler event itself is missed. Normal first-request
+      compilation also loads App_Web_* assemblies, so the rule depends on the child process starting
+      within the 10 seconds. Runs on every host; set HostScopePrefix at the top of the query to limit it
+      to hosts whose names start with a prefix. Alert-only: raises an alert, takes no automated action.
+    severity: high
+    tactics:
+      - tactic: InitialAccess
+        techniques:
+          - technique: T1190
+      - tactic: Execution
+        techniques:
+          - technique: T1203
+          - technique: T1059
+    entityMappings:
+      hosts:
+        - deviceIdColumn: DeviceId
+          nameColumn: DeviceName
+      accounts:
+        - sidColumn: InitiatingProcessAccountSid
+        - sidColumn: AccountSid
+          nameColumn: AccountName
+      processes:
+        - commandLineColumn: ChildCmd
+    customDetails:
+      Account: AccountName
+      AppPool: AppPool
+      Assembly: Assembly
+      ChildProcess: ChildProcess
+      ChildCmd: ChildCmd
+      SecondsAfterLoad: SecondsAfterLoad

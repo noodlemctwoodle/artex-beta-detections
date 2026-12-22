@@ -1,6 +1,6 @@
 id: "d3c853ce-8901-5d63-bb63-03c83b98b0a8"
 name: "[ARTEX] Discovery from the IIS worker, including output redirected to temp"
-description: "Covers w3wp -> recon.exe and w3wp -> cmd/powershell -> recon.exe, plus php-cgi on IIS (Microsoft's PHP/IIS query). \"set /a\" and \"echo <marker>\" are execution tests seen in exploit validation. Microsoft also saw ARTEX try SMB, IPC$, NETLOGON and SYSVOL access. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Discovery commands from the IIS worker, started directly by w3wp or through cmd or PowerShell, plus php-cgi on IIS from Microsoft's PHP query. It also flags output redirected to temp. \"set /a\" and \"echo <marker>\" are execution tests seen when exploits are validated. Microsoft also saw ARTEX try SMB, IPC$, NETLOGON and SYSVOL access. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let WorkerProcesses = dynamic(["w3wp.exe", "php-cgi.exe"]);

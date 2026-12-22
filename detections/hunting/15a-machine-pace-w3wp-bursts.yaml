@@ -1,6 +1,6 @@
 id: "1dd88126-218a-5509-9eff-52f39ed5d4e8"
 name: "[ARTEX] Machine-pace activity: bursts of distinct commands from the w3wp tree"
-description: "Agentic frameworks issue commands far faster than a human at a web shell. Bitdefender recommends behaviour over ARTEX markers; this is one way to do that. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Bursts of distinct commands from the w3wp process tree. Agents issue commands much faster than a person at a web shell, and Bitdefender recommends hunting on behaviour rather than ARTEX's markers. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let BurstWindow = 2m;

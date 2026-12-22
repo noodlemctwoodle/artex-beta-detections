@@ -1,15 +1,24 @@
-key: web-trap-decoy-api
-# Generic web-trap rule: the __PLACEHOLDERS__ are filled at deploy time by
-# bicep/modules/sentinel/web-trap-rules.bicep, so no site paths live in this file. Alert-only.
+id: "d3cf6ec7-f1fa-5273-8b94-31f3ca844d0d"
 name: "[ARTEX] Decoy API worked through (fake journal, decoy logins, bait files)"
-kind: Scheduled
-version: 1.0.0
-severity: Medium
-description: |-
-  A decoy API serves canned JSON and story files with nothing real behind it, and no page a customer uses links to it. One address reading the numbered decoy journal, posting to the decoy login, pulling bait files, or walking 100+ distinct decoy paths is an agent working the tarpit. Depth says how far in it got: "deep" means it is following the journal across more than one host. Thresholds tuned on a live ARTEX run (29 journal entries, 88 decoy logins, 7 bait files); an internet scanner probing the API prefix scored below the bar. Alert-only.
-queryFrequency: PT15M
-queryPeriod: PT1H
-triggerOperator: gt
+description: |
+  A decoy API serves canned JSON and story files with nothing real behind it, and no page a customer
+  uses links to it. An address reading the numbered decoy journal, posting to the decoy login, pulling
+  bait files or walking 100 or more distinct decoy paths is an agent working the tarpit. Depth shows
+  how far it got, and "deep" means it is following the journal across more than one host. Thresholds
+  were tuned on a live ARTEX run (29 journal entries, 88 decoy logins, 7 bait files), and an internet
+  scanner probing the API prefix stayed below them. Set the decoy paths at the top of the query.
+  Alert-only: raises an alert, takes no automated action.
+severity: "Medium"
+requiredDataConnectors:
+  - connectorId: Syslog
+    dataTypes:
+      - Syslog
+  - connectorId: AzureMonitor
+    dataTypes:
+      - W3CIISLog
+queryFrequency: "PT15M"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - Reconnaissance
@@ -17,37 +26,9 @@ tactics:
 relevantTechniques:
   - T1595
   - T1110
-customDetails:
-  Depth: Depth
-  Hits: Hits
-  DistinctPaths: DistinctPaths
-  JournalReads: JournalReads
-  DecoyLogins: LoginPosts
-  BaitFiles: BaitPulls
-  Hosts: HostList
-  SamplePaths: PathList
-  UserAgents: UserAgentList
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: SrcIp
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] Decoy API worked through from {{SrcIp}} ({{Depth}})"
-  alertDescriptionFormat: "{{JournalReads}} journal entries read and {{LoginPosts}} decoy logins posted. Sample paths: {{PathList}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: true
-    lookbackDuration: PT5H
-    matchingMethod: AnyAlert
-query: |-
+query: |
+  // NginxAccessIdent: Syslog ProcessName of your nginx access log.
+  let NginxAccessIdent = "nginx_access";
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -56,13 +37,17 @@ query: |-
       "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
       "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32"]);
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
-  let DecoyPath = @"__DECOY_PATH_REGEX__";
-  let JournalPath = @"__DECOY_JOURNAL_REGEX__";
-  let LoginPath = @"__DECOY_LOGIN_REGEX__";
-  let BaitFile = @"__DECOY_BAIT_FILE_REGEX__";
+  // DecoyPath: Every path of your decoy API.
+  let DecoyPath = @"^/(internal-api|admin-console)/";
+  // JournalPath: A numbered entry in the decoy API's journal.
+  let JournalPath = @"/internal-api/v1/journal/\d{3}/?$";
+  // LoginPath: The decoy API's login (only POSTs count).
+  let LoginPath = @"/internal-api/v1/session";
+  // BaitFile: The decoy bait files.
+  let BaitFile = @"^/admin-console/[^/]+\.(bak|key|zip)$";
   union isfuzzy=true
       (Syslog
-          | where ProcessName == "__NGINX_IDENT__"
+          | where ProcessName == NginxAccessIdent
           | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
           | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
           | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
@@ -93,3 +78,35 @@ query: |-
       PathList = strcat_array(SamplePaths, ", "), UserAgentList = strcat_array(UserAgents, " | ")
   | project FirstSeen, LastSeen, SrcIp, Computer, Depth, Hits, DistinctPaths, JournalReads, LoginPosts,
       BaitPulls, HostList, PathList, UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] Decoy API worked through from {{SrcIp}} ({{Depth}})'
+  alertDescriptionFormat: '{{JournalReads}} journal entries read and {{LoginPosts}} decoy logins posted. Sample paths: {{PathList}}'
+customDetails:
+  Depth: Depth
+  Hits: Hits
+  DistinctPaths: DistinctPaths
+  JournalReads: JournalReads
+  DecoyLogins: LoginPosts
+  BaitFiles: BaitPulls
+  Hosts: HostList
+  SamplePaths: PathList
+  UserAgents: UserAgentList
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+version: "1.0.0"
+kind: "Scheduled"

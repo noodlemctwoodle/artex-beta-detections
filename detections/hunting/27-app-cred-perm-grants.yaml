@@ -1,6 +1,6 @@
 id: "d42392a1-5420-5aa3-92c2-fbe7946f4a3a"
 name: "[ARTEX] Credentials and permissions added to several apps in one sitting"
-description: "Microsoft: Storm-0940 \"achieved privileged cloud persistence at many organizations in a brief time\"; Strobes: access came through OAuth apps with standing permissions. An agent working through apps adds secrets, owners or role assignments to several of them within minutes. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
+description: "Secrets, owners or role assignments added to several apps within minutes. Microsoft reported Storm-0940 gaining privileged cloud persistence at many organisations in a short time, and Strobes reported access through OAuth apps with standing permissions. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let Window = 15m;

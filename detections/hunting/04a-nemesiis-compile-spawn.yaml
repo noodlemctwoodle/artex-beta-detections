@@ -1,6 +1,6 @@
 id: "9c54d7fb-4151-5e9b-860d-a6fe7979222d"
 name: "[ARTEX] NemesIIS footprint: w3wp compiles code, then spawns an unexpected child within 10s"
-description: "The exploit injects VB.NET into a page, so w3wp -> vbc.exe is the compile step. Legitimate first-hit compilation also spawns vbc/csc; the child process is the signal. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "The IIS worker compiling code and starting an unexpected child process within 10 seconds. The NemesIIS exploit injects VB.NET into a page, so w3wp starting vbc.exe is the compile step. Normal first-hit compilation also starts vbc or csc, which is why the child process matters. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let Compiles = DeviceProcessEvents

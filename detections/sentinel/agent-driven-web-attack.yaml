@@ -1,23 +1,21 @@
-key: agent-driven-web-attack
+id: "173452fc-49b4-5358-9c9b-6d702633ab6e"
 name: "[ARTEX] Agent-driven web attack from one source"
-kind: Scheduled
-version: 1.2.0
-severity: High
-description: |-
-  One client address showing three or more independent signs of an automated, agent-driven web
-  attack inside six hours (two are enough when one is web-login brute force), on any web server (IIS, App Service, Application Gateway, or nginx /
-  Apache access logs sent to Syslog). The signals are: several scripted tool families from the
-  same address (an agent's curl, ffuf, Python and headless browser all leave through one egress),
-  a known attack-tool user agent, content discovery (many distinct paths, mostly 404s), web-login
-  brute force (repeated failed POSTs to an auth path), and sequential enumeration (walking
-  /logs/001, /logs/002 and so on). Any one of these alone is ordinary internet noise; three together,
-  or login brute force alongside one other, is an operator running an agent. Promoted from hunting queries 18 and 23 and tuned against a real
-  overnight ARTEX engagement (it scored 5 of 5; no internet scanner reached 3). List your own
-  scanner egress addresses in ApprovedScanners. Behind a CDN or load balancer the client comes from a
-  trailing X-Forwarded-For field (nginx's "main" log format); without one, scripted traffic through a
-  CDN edge is treated as one actor per user agent. Runs every 15 minutes and alerts only while the
-  source is still active (seen in the last 30 minutes), so a finished attack is not re-raised for
-  the rest of the six-hour window. Alert-only: raises an incident, no isolation.
+description: |
+  One client address showing three or more independent signs of an automated web attack within six
+  hours, or two when one of them is sign-in brute force. The signs are several scripted tool families
+  from one address (an agent's curl, ffuf, Python and headless browser usually share one egress), a
+  known attack-tool user agent, content discovery (many distinct paths, mostly 404s), repeated failed
+  POSTs to a sign-in path, and sequential enumeration such as /logs/001 then /logs/002. Each one on
+  its own is everyday internet noise. Covers IIS, App Service, Application Gateway, and nginx or
+  Apache access logs sent to Syslog. Tuned against an overnight ARTEX engagement, which scored 5 of 5,
+  while no internet scanner reached 3. Put your own scanner egress addresses in ApprovedScanners.
+  Behind a CDN or load balancer the client address comes from a trailing X-Forwarded-For field
+  (nginx's "main" format); without one, scripted traffic through a CDN edge is grouped per user agent.
+  Runs every 15 minutes and only alerts while the source was seen in the last 30 minutes, so a
+  finished attack is not raised again for the rest of the window. Runs on every host; set
+  HostScopePrefix at the top of the query to limit it to hosts whose names start with a prefix.
+  Alert-only: raises an alert, takes no automated action.
+severity: "High"
 requiredDataConnectors:
   - connectorId: AzureMonitor
     dataTypes:
@@ -25,9 +23,9 @@ requiredDataConnectors:
   - connectorId: Syslog
     dataTypes:
       - Syslog
-queryFrequency: PT15M
-queryPeriod: PT6H
-triggerOperator: gt
+queryFrequency: "PT15M"
+queryPeriod: "PT6H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - Reconnaissance
@@ -37,48 +35,9 @@ relevantTechniques:
   - T1595
   - T1110
   - T1190
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: ClientIP
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: TargetHost
-customDetails:
-  Source: Source
-  Via: Via
-  ProxyAddresses: ProxyList
-  Score: Score
-  TargetHosts: HostList
-  Signals: Signals
-  Requests: Requests
-  DistinctPaths: DistinctPaths
-  FailedLogins: AuthFails
-  ToolFamilies: FamilyList
-  UserAgents: UserAgentList
-  SamplePaths: PathList
-  FirstSeen: StartTime
-  LastSeen: EndTime
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] Agent-driven web attack from {{Source}} on {{HostList}} (score {{Score}} of 5)"
-  alertDescriptionFormat: "Signals: {{Signals}}. Tools: {{FamilyList}}. Sample paths: {{PathList}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  # The rule looks back 6h and runs every 15 minutes, so an active source re-alerts each run; keep
-  # those in one incident per source for a day. Grouped on the Source detail, not the IP entity: an
-  # actor seen only through a CDN edge has no client IP.
-  groupingConfiguration:
-    enabled: true
-    reopenClosedIncident: false
-    lookbackDuration: PT24H
-    matchingMethod: Selected
-    groupByCustomDetails:
-      - Source
-query: |-
+query: |
+  // HostScopePrefix: leave empty to run on every host, or set a host-name prefix to limit the rule.
+  let HostScopePrefix = "";
   let ApprovedScanners = dynamic([]);   // your own scanner / pentest egress addresses
   // A site behind a CDN or load balancer logs the proxy, not the attacker. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log carries
@@ -92,7 +51,7 @@ query: |-
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
   let WebLogs = union isfuzzy=true
       (W3CIISLog
-          | where Computer startswith "__PREFIX__"
+          | where Computer startswith HostScopePrefix
           | project TimeGenerated, Host = Computer, Peer = cIP, ClientIP = cIP, Method = csMethod, Path = csUriStem,
               Status = toint(scStatus), UserAgent = replace_string(csUserAgent, "+", " ")),
       (AppServiceHTTPLogs
@@ -102,7 +61,7 @@ query: |-
           | project TimeGenerated, Host, Peer = ClientIp, ClientIP = ClientIp, Method = HttpMethod,
               Path = tostring(split(RequestUri, "?")[0]), Status = toint(HttpStatus), UserAgent),
       (Syslog
-          | where Computer startswith "__PREFIX__"
+          | where Computer startswith HostScopePrefix
           | where ProcessName in ("nginx_access", "apache_access", "httpd_access")
           // combined log format: ip - user [time] "METHOD /path HTTP/x" status bytes "referer" "ua"
           // optionally followed by "x-forwarded-for" (nginx "main" format)
@@ -183,3 +142,43 @@ query: |-
       Source = Actor, ProxyList = strcat_array(ProxyAddresses, ", ")
   | project StartTime, EndTime, Source, ClientIP, Via, ProxyAddressCount, ProxyList, TargetHost, Score, Signals, Requests,
             DistinctPaths, AuthPosts, AuthFails, FamilyList, UserAgentList, PathList, HostList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: ClientIP
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: TargetHost
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] Agent-driven web attack from {{Source}} on {{HostList}} (score {{Score}} of 5)'
+  alertDescriptionFormat: 'Signals: {{Signals}}. Tools: {{FamilyList}}. Sample paths: {{PathList}}'
+customDetails:
+  Source: Source
+  Via: Via
+  ProxyAddresses: ProxyList
+  Score: Score
+  TargetHosts: HostList
+  Signals: Signals
+  Requests: Requests
+  DistinctPaths: DistinctPaths
+  FailedLogins: AuthFails
+  ToolFamilies: FamilyList
+  UserAgents: UserAgentList
+  SamplePaths: PathList
+  FirstSeen: StartTime
+  LastSeen: EndTime
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    reopenClosedIncident: false
+    lookbackDuration: PT24H
+    matchingMethod: Selected
+    groupByCustomDetails:
+      - Source
+version: "1.2.0"
+kind: "Scheduled"

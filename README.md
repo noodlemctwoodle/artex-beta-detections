@@ -16,42 +16,53 @@ The background, including what each rule caught, is in the ARTEX series on
 
 ## What's here
 
-| Folder | What it is | Format |
-| --- | --- | --- |
-| `detections/sentinel/` | Microsoft Sentinel scheduled analytics rules | YAML, Sentinel analytics-rule schema |
-| `detections/sentinel/web-traps/` | Rules for traps a website sets for AI agents (a canary path, a decoy API, a home-made human check) | YAML with `__PLACEHOLDERS__` |
-| `detections/sentinel/web-app/` | Rules for how an agent attacks a web application (traversal, injection, upload-folder scripts, brute force, ID walking, deep paging, 429 floods, retired APIs) | YAML with `__PLACEHOLDERS__` |
-| `detections/defender-xdr/` | Defender XDR custom detection rules | YAML |
-| `detections/hunting/` | Hunting queries for Defender XDR advanced hunting and Sentinel | YAML (`id`, `name`, `description`, `query`, `tactics`, `techniques`) |
+| Folder | What it is |
+| --- | --- |
+| `detections/sentinel/` | Microsoft Sentinel scheduled analytics rules |
+| `detections/sentinel/web-app/` | Analytics rules for how an agent attacks a web application: traversal, injection, upload-folder scripts, brute force, ID walking, deep paging, 429 floods, retired APIs |
+| `detections/sentinel/web-traps/` | Analytics rules for traps a website sets for AI agents: a canary path, a decoy API, a home-made human check |
+| `detections/defender-xdr/` | Defender XDR custom detection rules |
+| `detections/hunting/` | Hunting queries for Defender XDR advanced hunting and Sentinel |
+
+Every file uses the same YAML schema as
+[Sentinel-As-Code](https://github.com/noodlemctwoodle/Sentinel-As-Code), and passes its schema
+tests:
+
+- analytics rules follow the Sentinel analytics rule schema
+  ([docs](https://github.com/noodlemctwoodle/Sentinel-As-Code/blob/main/Docs/Content/Analytical-Rules.md));
+- custom detections follow the Microsoft Graph `detectionRule` shape
+  ([docs](https://github.com/noodlemctwoodle/Sentinel-As-Code/blob/main/Docs/Content/Defender-Custom-Detections.md));
+- hunting queries carry `id`, `name`, `description`, `query`, `tactics` and `techniques`
+  ([docs](https://github.com/noodlemctwoodle/Sentinel-As-Code/blob/main/Docs/Content/Hunting-Queries.md)).
 
 Every rule is **alert-only**: it raises an alert or incident and takes no automated action.
 That's deliberate. Test them in your own tenant before you turn any of them on, and add response
 actions only once you trust the results.
 
-## Placeholders
+## Settings for your environment
 
-Rules under `web-traps/` and `web-app/` name no site paths. Replace each placeholder with a value
-for your own site before you deploy, and keep those values private: the point of the traps is
-that nobody knows where they are.
+Every query is plain KQL that runs as it stands. Anything specific to an environment is a `let`
+statement at the top of the query, with a comment saying what it is and a generic default. Change
+those to suit your own estate before you deploy:
 
-| Placeholder | What it is |
-| --- | --- |
-| `__NGINX_IDENT__` | Syslog `ProcessName` of the nginx access log, usually `nginx_access` |
-| `__CANARY_PATH__` | The path that instructions planted for AI agents point at |
-| `__APP_IDENT__`, `__APP_EVENT_SOURCE__` | Where the site app writes its own JSON events (syslog ident, or Windows Event log source). Optional |
-| `__DECOY_PATH_REGEX__`, `__DECOY_JOURNAL_REGEX__`, `__DECOY_LOGIN_REGEX__`, `__DECOY_BAIT_FILE_REGEX__` | The decoy API's paths, its numbered journal, its login and its bait files |
-| `__HUMAN_CHECK_REGEX__`, `__HUMAN_CHECK_ALT_REGEX__` | The human-check challenge path and an optional alternative view |
-| `__UPLOAD_PATH_REGEX__` | Folders that uploaded files are stored in |
-| `__LOGIN_PATH_REGEX__`, `__LOGIN_SUCCESS_STATUS_REGEX__` | Sign-in paths, and the status a successful sign-in returns (usually a redirect, `^30[1237]$`) |
-| `__OBJECT_PATH_REGEX__` | Record paths, with the record ID in the first capture group |
-| `__PAGE_PARAM_REGEX__` | The page or offset query parameter, with the number in the first capture group |
-| `__DEPRECATED_API_REGEX__` | Retired API versions, for example `^/api/v1/` |
+- **`HostScopePrefix`** (many Defender XDR rules and some Sentinel rules) is empty, so the rule
+  runs on every host. Set a host-name prefix to limit it.
+- **Web-app rules** have a setting for the paths they watch: `UploadPath`, `LoginPath` and
+  `SuccessStatus`, `ObjectPath`, `PageParam` and `DeprecatedApi`.
+- **Web-trap rules** need the paths of your own traps: `CanaryPath`, the decoy API paths
+  (`DecoyPath`, `JournalPath`, `LoginPath`, `BaitFile`) and the human-check paths (`CheckPath`,
+  `AltPath`). Keep your real values private: the traps only work while nobody knows where they
+  are.
+- **Web log sources**: `NginxAccessIdent` is the Syslog `ProcessName` of your nginx access log
+  (default `nginx_access`). `AppEventIdent` and `AppEventSource` point at your site app's own JSON
+  events and are empty, which turns that source off.
+- **Allowlists** such as `ApprovedScanners`, `ApprovedIPs` and `KnownDeployers` start empty or with
+  common installers. Add your own scanners, automation and deployment tools.
+- **`CdnRanges` and `TrustedProxies`** decide when the client address is taken from
+  `X-Forwarded-For`. Add your own CDN or load balancer ranges.
 
 Regexes are RE2. Web logs come from nginx in `Syslog` (combined format) and IIS in `W3CIISLog`;
 a missing table is skipped.
-
-Some Sentinel rules carry `__PREFIX__` in a host filter. Replace it with an empty string to run
-them on every host, or with a host-name prefix to scope them.
 
 ## Credits
 

@@ -1,6 +1,6 @@
 id: "af257e6f-e91d-5856-a95d-e9154e3dc7d0"
 name: "[ARTEX] ARTEX and NemesIIS tooling markers"
-description: "ARTEX writes its name plus an intent number into commands (Microsoft: \"cmd /c echo artex-7421\", about one second after vbc.exe). Script prefixes ARTEX-P5- / ARTEX-FLEET- / ARTEX-AVK- (Field Effect, Binary Defense). artex-probe-NNNNN files and ArtexProbe account names (Google GTIG). NEMESIIS-* output markers and recon output files (Sophos, eSentire). Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "ARTEX and NemesIIS markers. ARTEX writes its name and an intent number into commands, and Microsoft saw \"cmd /c echo artex-7421\" about a second after vbc.exe. Field Effect and Binary Defense reported the script prefixes ARTEX-P5-, ARTEX-FLEET- and ARTEX-AVK-, and Google GTIG reported artex-probe-NNNNN files and ArtexProbe account names. Sophos and eSentire reported NEMESIIS-* output markers and recon output files. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let MarkerRegex = @"(?i)(\bartex-(\d{2,6}|p\d+|fleet|avk|probe-\d+)\b|\bartexprobe\w*|nemesiis-(end|rce|cmd-begin|cmd-end)|__nemesiis_done__|nemesiisend9f3a|\bnemesiis[a-z0-9]{5}0[0-3]\b)";

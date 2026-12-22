@@ -1,6 +1,6 @@
 id: "08f98b5e-4da4-53a5-98fa-a8bcd4f9ea2b"
 name: "[ARTEX] One source, many tool families, short window"
-description: "A task's curl, Python, Go, nuclei, ffuf, sqlmap and headless Chromium all exit through the same egress sidecar, so one client IP shows several tool User-Agents within minutes. A human tester tends to use one or two at a time. Not ARTEX-specific: any orchestrated toolkit will hit this. That's the point. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
+description: "One client address showing several tool user agents within minutes. An agent's curl, Python, Go, nuclei, ffuf, sqlmap and headless Chromium usually leave through the same egress, while a human tester tends to use one or two tools at a time. Any orchestrated toolkit will match, not only ARTEX. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 7d;
   let Window = 10m;

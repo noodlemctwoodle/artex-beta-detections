@@ -1,57 +1,71 @@
-key: vulnerable-driver-cryptominer
+id: "vulnerable-driver-cryptominer"
 displayName: "[ARTEX] Vulnerable driver load or cryptominer execution"
-isEnabled: true
-description: |-
-  A known vulnerable/BYOVD driver image loading (WinRing0 / RTCore64 / DBUtil ...), used for
-  privilege escalation, or a process with cryptominer markers (xmrig, stratum+tcp, --donate-level).
-  ARTEX follow-on activity seen in the wild includes miner deployment. Host-generic. Alert-only.
-severity: high
-category: Impact
-mitreTechniques:
-  - T1068
-  - T1496
-period: 1H
-impactedAssets:
-  - device
-entityMappings:
-  hosts:
-    - deviceIdColumn: DeviceId
-      nameColumn: DeviceName
-  accounts:
-    - sidColumn: InitiatingProcessAccountSid
-    - sidColumn: AccountSid
-  processes:
-    - commandLineColumn: Cmd
-  files:
-    - nameColumn: Name
-      directoryColumn: Path
-      sha1Column: SHA1
-customDetails:
-  Kind: Kind
-  Name: Name
-  Path: Path
-  Init: Init
-  Cmd: Cmd
-responseActions: []
-query: |-
-  let RangePrefix = "__PREFIX__";
-  let BadDrivers = dynamic(["winring0x64.sys", "winring0.sys", "rtcore64.sys", "gdrv.sys", "dbutil_2_3.sys",
-      "procexp152.sys", "aswarpot.sys", "iqvw64.sys"]);
-  let MinerMarkers = dynamic(["xmrig", "stratum+tcp", "--donate-level", "nicehash", "minergate", "nbminer",
-      "phoenixminer", "--cuda", "pool.supportxmr"]);
-  union
-   (DeviceImageLoadEvents
-     | where Timestamp > ago(1h)
-     | where DeviceName startswith RangePrefix
-     | where tolower(FileName) in~ (BadDrivers)
-     | project Timestamp, ReportId, DeviceId, DeviceName, Kind = "vuln-driver", Name = FileName,
-               Path = FolderPath, Init = InitiatingProcessFileName, Cmd = InitiatingProcessCommandLine,
-               InitiatingProcessAccountSid, SHA1),
-   (DeviceProcessEvents
-     | where Timestamp > ago(1h)
-     | where DeviceName startswith RangePrefix
-     | extend cmd = tolower(ProcessCommandLine)
-     | where cmd has_any (MinerMarkers) or tolower(FileName) has "xmrig"
-     | project Timestamp, ReportId, DeviceId, DeviceName, Kind = "miner", Name = FileName,
-               Path = FolderPath, Init = InitiatingProcessFileName, Cmd = ProcessCommandLine,
-               InitiatingProcessAccountSid, AccountSid, SHA1)
+description: |
+  A known vulnerable driver loading (WinRing0, RTCore64, DBUtil and others), used to escalate
+  privileges, or a process with cryptominer markers (xmrig, stratum+tcp, --donate-level). Miner
+  deployment has been reported as ARTEX follow-on activity. Runs on every host; set HostScopePrefix at
+  the top of the query to limit it to hosts whose names start with a prefix. Alert-only: raises an
+  alert, takes no automated action.
+status: "enabled"
+queryCondition:
+  queryText: |
+    // HostScopePrefix: leave empty to run on every host, or set a host-name prefix to limit the rule.
+    let HostScopePrefix = "";
+    let BadDrivers = dynamic(["winring0x64.sys", "winring0.sys", "rtcore64.sys", "gdrv.sys", "dbutil_2_3.sys",
+        "procexp152.sys", "aswarpot.sys", "iqvw64.sys"]);
+    let MinerMarkers = dynamic(["xmrig", "stratum+tcp", "--donate-level", "nicehash", "minergate", "nbminer",
+        "phoenixminer", "--cuda", "pool.supportxmr"]);
+    union
+     (DeviceImageLoadEvents
+       | where Timestamp > ago(1h)
+       | where DeviceName startswith HostScopePrefix
+       | where tolower(FileName) in~ (BadDrivers)
+       | project Timestamp, ReportId, DeviceId, DeviceName, Kind = "vuln-driver", Name = FileName,
+                 Path = FolderPath, Init = InitiatingProcessFileName, Cmd = InitiatingProcessCommandLine,
+                 InitiatingProcessAccountSid, SHA1),
+     (DeviceProcessEvents
+       | where Timestamp > ago(1h)
+       | where DeviceName startswith HostScopePrefix
+       | extend cmd = tolower(ProcessCommandLine)
+       | where cmd has_any (MinerMarkers) or tolower(FileName) has "xmrig"
+       | project Timestamp, ReportId, DeviceId, DeviceName, Kind = "miner", Name = FileName,
+                 Path = FolderPath, Init = InitiatingProcessFileName, Cmd = ProcessCommandLine,
+                 InitiatingProcessAccountSid, AccountSid, SHA1)
+schedule:
+  frequency: PT1H
+detectionAction:
+  alertTemplate:
+    title: "[ARTEX] Vulnerable driver load or cryptominer execution"
+    description: |
+      A known vulnerable driver loading (WinRing0, RTCore64, DBUtil and others), used to escalate
+      privileges, or a process with cryptominer markers (xmrig, stratum+tcp, --donate-level). Miner
+      deployment has been reported as ARTEX follow-on activity. Runs on every host; set HostScopePrefix at
+      the top of the query to limit it to hosts whose names start with a prefix. Alert-only: raises an
+      alert, takes no automated action.
+    severity: high
+    tactics:
+      - tactic: PrivilegeEscalation
+        techniques:
+          - technique: T1068
+      - tactic: Impact
+        techniques:
+          - technique: T1496
+    entityMappings:
+      hosts:
+        - deviceIdColumn: DeviceId
+          nameColumn: DeviceName
+      accounts:
+        - sidColumn: InitiatingProcessAccountSid
+        - sidColumn: AccountSid
+      processes:
+        - commandLineColumn: Cmd
+      files:
+        - nameColumn: Name
+          directoryColumn: Path
+          sha1Column: SHA1
+    customDetails:
+      Kind: Kind
+      Name: Name
+      Path: Path
+      Init: Init
+      Cmd: Cmd

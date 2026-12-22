@@ -1,47 +1,25 @@
-key: admin-share-lateral
+id: "d65978ea-b2f2-59af-b79f-659368a034c6"
 name: "[ARTEX] Lateral movement via administrative shares"
-kind: Scheduled
-version: 1.0.0
-severity: Medium
-description: |-
-  One account reaching the administrative shares (C$ / ADMIN$ / IPC$) of multiple hosts in a short
-  window — the SMB side of hands-on lateral movement (PsExec / wmiexec / net use \\host\c$). Admin
-  shares are not touched by ordinary users, so spread across hosts is a strong signal. Requires
-  "Audit File Share (Success)" (5140). Machine accounts excluded. Generic. Alert-only.
+description: |
+  One account connecting to the administrative shares (C$, ADMIN$, IPC$) of several hosts in a short
+  window. PsExec, wmiexec and net use all do this when moving between machines, and ordinary users
+  rarely touch these shares. Machine accounts are excluded. Needs Audit File Share (Success), event
+  5140. Alert-only: raises an alert, takes no automated action.
+severity: "Medium"
 requiredDataConnectors:
   - connectorId: SecurityEvents
     dataTypes:
       - SecurityEvent
-queryFrequency: PT1H
-queryPeriod: PT1H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - LateralMovement
 relevantTechniques:
   - T1021.002
   - T1570
-customDetails:
-  TargetHosts: TargetHosts
-  Hosts: Hosts
-  Shares: Shares
-  Accesses: Accesses
-  FirstSeen: FirstSeen
-  LastSeen: LastSeen
-entityMappings:
-  - entityType: Account
-    fieldMappings:
-      - identifier: Name
-        columnName: Account
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: Src
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   SecurityEvent
   | where EventID == 5140
   | extend Share = toupper(tostring(column_ifexists("ShareName", "")))
@@ -54,3 +32,25 @@ query: |-
       by Account, Src, TimeBin = bin(TimeGenerated, 30m)
   | where TargetHosts >= 2 or Accesses >= 5
   | project TimeBin, Account, Src, TargetHosts, Hosts, Shares, Accesses, FirstSeen, LastSeen
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: Account
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: Src
+customDetails:
+  TargetHosts: TargetHosts
+  Hosts: Hosts
+  Shares: Shares
+  Accesses: Accesses
+  FirstSeen: FirstSeen
+  LastSeen: LastSeen
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

@@ -1,20 +1,22 @@
-key: web-app-throttled-flood
-# Generic web-application rule: works on any nginx (Syslog) or IIS (W3CIISLog) site. Any
-# __PLACEHOLDERS__ are filled at deploy time by bicep/modules/sentinel/web-app-rules.bicep, so
-# no site paths live in this file. Alert-only. Beta: see detections/sentinel/web-app/README.md.
+id: "7b1a3c72-ff80-5c4b-805b-e4cde0f88f96"
 name: "[ARTEX] Web app: client kept going after being throttled"
-kind: Scheduled
-version: 0.1.0
-severity: Low
-description: |-
-  The server answered one address with 429 Too Many Requests 20 or more times in 15 minutes. A
-  browser backs off; a script or an agent running several workers at once keeps sending, so the
-  count of refusals is a fair measure of how automated and how parallel the client is. Low severity
-  on its own: it usually rides along with another alert from the same address. Needs a rate limit
-  that answers 429. Alert-only.
-queryFrequency: PT15M
-queryPeriod: PT15M
-triggerOperator: gt
+description: |
+  The server answered one address with 429 Too Many Requests 20 or more times in 15 minutes. A browser
+  backs off when throttled. A script or an agent running several workers keeps sending, so the number
+  of refusals shows how automated and how parallel the client is. Low severity on its own, and it
+  usually appears alongside another alert from the same address. Needs a rate limit that answers 429.
+  Alert-only: raises an alert, takes no automated action.
+severity: "Low"
+requiredDataConnectors:
+  - connectorId: Syslog
+    dataTypes:
+      - Syslog
+  - connectorId: AzureMonitor
+    dataTypes:
+      - W3CIISLog
+queryFrequency: "PT15M"
+queryPeriod: "PT15M"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - Reconnaissance
@@ -22,32 +24,9 @@ tactics:
 relevantTechniques:
   - T1595
   - T1499
-customDetails:
-  Refused: Refused
-  Total: Total
-  Paths: PathList
-  UserAgents: UserAgentList
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: SrcIp
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] Client throttled {{Refused}} times: {{SrcIp}}"
-  alertDescriptionFormat: "{{Refused}} of {{Total}} requests refused with 429. Paths: {{PathList}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: true
-    lookbackDuration: PT5H
-    matchingMethod: AnyAlert
-query: |-
+query: |
+  // NginxAccessIdent: Syslog ProcessName of your nginx access log.
+  let NginxAccessIdent = "nginx_access";
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -58,7 +37,7 @@ query: |-
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
   let WebRequests = union isfuzzy=true
       (Syslog
-          | where ProcessName == "__NGINX_IDENT__"
+          | where ProcessName == NginxAccessIdent
           | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
           | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
           | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
@@ -80,3 +59,30 @@ query: |-
       SampleList = strcat_array(Samples, " | "), UserAgentList = strcat_array(UserAgents, " | ")
   | extend PathList = strcat_array(Paths, ", ")
   | project FirstSeen, LastSeen, SrcIp, Computer, Refused, Total, PathList, HostList, UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] Client throttled {{Refused}} times: {{SrcIp}}'
+  alertDescriptionFormat: '{{Refused}} of {{Total}} requests refused with 429. Paths: {{PathList}}'
+customDetails:
+  Refused: Refused
+  Total: Total
+  Paths: PathList
+  UserAgents: UserAgentList
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+version: "0.1.0"
+kind: "Scheduled"

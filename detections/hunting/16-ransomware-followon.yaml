@@ -1,6 +1,6 @@
 id: "71020203-772b-503b-b0bb-0c7f3f2b3e98"
 name: "[ARTEX] Ransomware follow-on (Mallox / .rox) seen on NemesIIS victims"
-description: "Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Files with the .rox extension, a \"RECOVERY INFORMATION.txt\" note, or a svchost look-alike under System32 (svchost.<5 random characters>), the Mallox ransomware follow-on reported on NemesIIS victims. Results are summarised per device with sample paths and the processes that wrote them. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   DeviceFileEvents

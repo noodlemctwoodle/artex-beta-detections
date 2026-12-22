@@ -1,17 +1,17 @@
-key: agentic-artex-code-useragent
+id: "d9805f0c-788f-51d4-8320-9539c7e26f9b"
 name: "[ARTEX] ARTEX-family client user agent"
-kind: Scheduled
-version: 1.1.0
-severity: Medium
-description: |-
-  A sign-in, Graph call or web request carried a user agent hard-coded in the ARTEX source or
-  its agent library: "norma/0.4" from the WebFetch tool or "artex-update-check" from the console
-  update check. Widened (from hunting query 17) to the wider ARTEX family: any "artex-" / "artex_"
-  / "artex/" client, "norma/<n>", "spa-api-recon", ScopeWeaver and Pojun. "ARTEX-Assessment/1.0" is
-  the opt-in label for authorised tests, so it is reported with that note rather than dropped.
-  Covers sign-ins, Graph, CEF proxies, IIS and nginx/Apache access lines in Syslog. Alert-only.
-  Source: ThreatDefence agentic-attack-detections (MIT) — https://github.com/ThreatDefence/agentic-attack-detections
-source: "ThreatDefence agentic-attack-detections (MIT) — https://github.com/ThreatDefence/agentic-attack-detections"
+description: |
+  A sign-in, Graph call or web request with a user agent that is hard-coded in ARTEX or its agent
+  library, such as "norma/0.4" from the WebFetch tool or "artex-update-check" from the console's
+  update check. It also matches the wider family: any "artex-", "artex_" or "artex/" client,
+  "norma/<n>", "spa-api-recon", ScopeWeaver and Pojun. "ARTEX-Assessment/1.0" is the opt-in label for
+  authorised tests, so it is reported with a note to check it against an engagement. Covers Entra
+  sign-ins, Graph activity, CEF proxies, IIS, and nginx or Apache access logs in Syslog. Alert-only:
+  raises an alert, takes no automated action.
+
+  Source: ThreatDefence agentic-attack-detections (MIT),
+  https://github.com/ThreatDefence/agentic-attack-detections
+severity: "Medium"
 requiredDataConnectors:
   - connectorId: AzureMonitor
     dataTypes:
@@ -19,9 +19,9 @@ requiredDataConnectors:
   - connectorId: Syslog
     dataTypes:
       - Syslog
-queryFrequency: PT1H
-queryPeriod: PT1H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - Reconnaissance
@@ -29,42 +29,7 @@ tactics:
 relevantTechniques:
   - T1592
   - T1595
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: IPAddress
-  - entityType: Account
-    fieldMappings:
-      - identifier: Name
-        columnName: Account
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: TargetHost
-  - entityType: URL
-    fieldMappings:
-      - identifier: Url
-        columnName: FirstUrl
-customDetails:
-  UserAgent: UserAgent
-  Verdict: Kind
-  Requests: Events
-  LogSources: SourceList
-  Targets: TargetList
-  SampleUrls: UrlList
-  FirstSeen: FirstSeen
-  LastSeen: LastSeen
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] ARTEX-family client {{UserAgent}} from {{IPAddress}} against {{TargetHost}}"
-  alertDescriptionFormat: "{{Kind}}. Seen in {{SourceList}}. Sample URLs: {{UrlList}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -108,3 +73,40 @@ query: |-
       SourceList = strcat_array(Sources, ", "), TargetList = strcat_array(Targets, ", "), UrlList = strcat_array(SampleURLs, ", ")
   | project FirstSeen, LastSeen, IPAddress, Account, UserAgent, Kind, Events, NonGet, StaticHits,
             TargetHost, FirstUrl, SourceList, TargetList, UrlList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: IPAddress
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: Account
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: TargetHost
+  - entityType: URL
+    fieldMappings:
+      - identifier: Url
+        columnName: FirstUrl
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] ARTEX-family client {{UserAgent}} from {{IPAddress}} against {{TargetHost}}'
+  alertDescriptionFormat: '{{Kind}}. Seen in {{SourceList}}. Sample URLs: {{UrlList}}'
+customDetails:
+  UserAgent: UserAgent
+  Verdict: Kind
+  Requests: Events
+  LogSources: SourceList
+  Targets: TargetList
+  SampleUrls: UrlList
+  FirstSeen: FirstSeen
+  LastSeen: LastSeen
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.1.0"
+kind: "Scheduled"

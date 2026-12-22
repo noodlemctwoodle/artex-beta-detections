@@ -1,40 +1,56 @@
-key: web-scanning-tooling
+id: "web-scanning-tooling"
 displayName: "[ARTEX] Web scanning / exploitation tooling"
-isEnabled: true
-description: |-
-  Web scanning / exploitation tooling aimed at the range web tier (ZAP, nikto, gobuster, ffuf, sqlmap,
-  dirb, wfuzz) — by process on a range host or by the tool's User-Agent.
-severity: medium
-category: InitialAccess
-mitreTechniques:
-  - T1595.002
-  - T1190
-period: 1H
-impactedAssets:
-  - device
-entityMappings:
-  hosts:
-    - deviceIdColumn: DeviceId
-      nameColumn: DeviceName
-  accounts:
-    - sidColumn: InitiatingProcessAccountSid
-    - sidColumn: AccountSid
-      nameColumn: AccountName
-  processes:
-    - commandLineColumn: ProcessCommandLine
-      sha1Column: SHA1
-  files:
-    - nameColumn: FileName
-      sha1Column: SHA1
-customDetails:
-  Account: AccountName
-  FileName: FileName
-  CommandLine: ProcessCommandLine
-  ParentProcess: InitiatingProcessFileName
-responseActions: []   # alert-only — no isolation on the range
-query: |-
-  DeviceProcessEvents
-  | where FileName in~ ("zap.sh", "zaproxy", "nikto.pl", "nikto", "gobuster", "ffuf", "sqlmap",
-      "sqlmap.py", "dirb", "wfuzz", "feroxbuster", "whatweb")
-     or ProcessCommandLine has_any ("owasp zap", "zap-baseline", "sqlmap -u", "gobuster dir", "ffuf -w")
-  | project Timestamp, ReportId, DeviceId, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessAccountSid, AccountSid, SHA1, InitiatingProcessSHA1
+description: |
+  Web scanning or exploitation tooling run on a host: OWASP ZAP, nikto, gobuster, ffuf, sqlmap, dirb,
+  wfuzz, feroxbuster or WhatWeb, by file name or by a typical command line. It catches an attacker
+  scanning from one of your machines, or an agent host set up inside your network. Expect hits from
+  your own testers' machines and confirm them against an approved engagement. Alert-only: raises an
+  alert, takes no automated action.
+status: "enabled"
+queryCondition:
+  queryText: |
+    DeviceProcessEvents
+    | where FileName in~ ("zap.sh", "zaproxy", "nikto.pl", "nikto", "gobuster", "ffuf", "sqlmap",
+        "sqlmap.py", "dirb", "wfuzz", "feroxbuster", "whatweb")
+       or ProcessCommandLine has_any ("owasp zap", "zap-baseline", "sqlmap -u", "gobuster dir", "ffuf -w")
+    | project Timestamp, ReportId, DeviceId, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessFileName, InitiatingProcessAccountSid, AccountSid, SHA1, InitiatingProcessSHA1
+schedule:
+  frequency: PT1H
+detectionAction:
+  alertTemplate:
+    title: "[ARTEX] Web scanning / exploitation tooling"
+    description: |
+      Web scanning or exploitation tooling run on a host: OWASP ZAP, nikto, gobuster, ffuf, sqlmap, dirb,
+      wfuzz, feroxbuster or WhatWeb, by file name or by a typical command line. It catches an attacker
+      scanning from one of your machines, or an agent host set up inside your network. Expect hits from
+      your own testers' machines and confirm them against an approved engagement. Alert-only: raises an
+      alert, takes no automated action.
+    severity: medium
+    tactics:
+      - tactic: Reconnaissance
+        techniques:
+          - technique: T1595
+            subTechniques:
+              - T1595.002
+      - tactic: InitialAccess
+        techniques:
+          - technique: T1190
+    entityMappings:
+      hosts:
+        - deviceIdColumn: DeviceId
+          nameColumn: DeviceName
+      accounts:
+        - sidColumn: InitiatingProcessAccountSid
+        - sidColumn: AccountSid
+          nameColumn: AccountName
+      processes:
+        - commandLineColumn: ProcessCommandLine
+          sha1Column: SHA1
+      files:
+        - nameColumn: FileName
+          sha1Column: SHA1
+    customDetails:
+      Account: AccountName
+      FileName: FileName
+      CommandLine: ProcessCommandLine
+      ParentProcess: InitiatingProcessFileName

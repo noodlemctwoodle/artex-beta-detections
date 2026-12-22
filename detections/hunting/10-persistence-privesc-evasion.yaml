@@ -1,6 +1,6 @@
 id: "0b2fb489-17e4-5875-9d53-7a1ca9f35595"
 name: "[ARTEX] Persistence, privilege escalation and defence evasion after exploitation"
-description: "Tasks WinWatchdog / WinComponent / WinUpdate / npp_<n>; Run value WinComponent; winsvc.exe (v8agent) in ProgramData; zoom.exe + WINMM.dll side-load in Windows\\Temp; Notepad++ side-load launched by WmiPrvSE; Defender exclusions; new local accounts. Microsoft: ARTEX retrieved PrintSpoofer / GodPotato, and used srv.exe to drop sh.aspx. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Persistence, privilege escalation and defence evasion seen after exploitation. It covers the scheduled tasks WinWatchdog, WinComponent, WinUpdate and npp_<n>, a WinComponent Run value, winsvc.exe (v8agent) in ProgramData, zoom.exe with a WINMM.dll side-load in Windows\\Temp, a Notepad++ side-load started by WmiPrvSE, Defender exclusions, and new local accounts. Microsoft reported ARTEX retrieving PrintSpoofer and GodPotato and using srv.exe to drop sh.aspx. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let IISServers = DeviceProcessEvents

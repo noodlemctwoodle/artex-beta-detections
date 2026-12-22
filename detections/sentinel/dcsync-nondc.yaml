@@ -1,48 +1,27 @@
-key: dcsync-nondc
+id: "b2f3345f-8e2c-52d9-82d7-62ec79d2e051"
 name: "[ARTEX] DCSync by a non-DC principal"
-kind: Scheduled
-version: 1.0.0
-severity: High
-description: |-
-  A directory-replication request (DS-Replication-Get-Changes / -All) made by an account that is not
-  a domain controller — i.e. DCSync, used to pull password hashes (incl. krbtgt). 4662 with the
-  replication control-access-right GUIDs from a non-machine account. Requires "Audit Directory
-  Service Access (Success)" + a SACL on the domain naming context. Pairs with the MDI "Suspected
-  DCSync" alert. Generic — allowlist your real DC computer accounts if any slip through. Alert-only.
+description: |
+  A directory replication request (DS-Replication-Get-Changes or -Get-Changes-All) from an account
+  that is not a domain controller. This is DCSync, which pulls password hashes, including krbtgt,
+  straight from a domain controller. The rule looks for 4662 events with the replication rights GUIDs
+  from non-machine accounts. Needs Audit Directory Service Access (Success) and a SACL on the domain
+  naming context. Defender for Identity raises "Suspected DCSync" for the same activity. Allowlist any
+  real domain controller accounts that slip through. Alert-only: raises an alert, takes no automated
+  action.
+severity: "High"
 requiredDataConnectors:
   - connectorId: SecurityEvents
     dataTypes:
       - SecurityEvent
-queryFrequency: PT1H
-queryPeriod: PT1H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - CredentialAccess
 relevantTechniques:
   - T1003.006
-customDetails:
-  Requests: Count
-  FirstSeen: FirstSeen
-  LastSeen: LastSeen
-entityMappings:
-  - entityType: Account
-    fieldMappings:
-      - identifier: Name
-        columnName: Account
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: Client
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   let replGuids = dynamic([
       "1131f6aa-9c07-11d1-f79f-00c04fc2dcd2",   // DS-Replication-Get-Changes
       "1131f6ad-9c07-11d1-f79f-00c04fc2dcd2",   // DS-Replication-Get-Changes-All
@@ -61,3 +40,26 @@ query: |-
   | summarize Count = count(), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated),
               Computer = any(Computer) by Account, Client
   | project Account, Client, Computer, Count, FirstSeen, LastSeen
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: Account
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: Client
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+customDetails:
+  Requests: Count
+  FirstSeen: FirstSeen
+  LastSeen: LastSeen
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

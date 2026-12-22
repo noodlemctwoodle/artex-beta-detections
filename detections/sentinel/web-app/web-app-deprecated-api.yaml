@@ -1,51 +1,31 @@
-key: web-app-deprecated-api
-# Generic web-application rule: works on any nginx (Syslog) or IIS (W3CIISLog) site. Any
-# __PLACEHOLDERS__ are filled at deploy time by bicep/modules/sentinel/web-app-rules.bicep, so
-# no site paths live in this file. Alert-only. Beta: see detections/sentinel/web-app/README.md.
+id: "818fee0b-cce7-5d38-a409-3dcafbbbc7d1"
 name: "[ARTEX] Web app: deprecated API version still answering a client"
-kind: Scheduled
-version: 0.1.0
-severity: Medium
-description: |-
+description: |
   One address got three or more successful answers from an API version you have retired but not
-  switched off. The current client never calls it, so whoever does is guessing at version numbers,
-  and old versions are where authorisation checks are most often missing: agents try /v1/ as soon as
-  they see /v2/. Set deprecatedApiRegex to the retired versions. Alert-only.
-queryFrequency: PT15M
-queryPeriod: PT15M
-triggerOperator: gt
+  switched off. The current client never calls it, so whoever does is guessing at version numbers, and
+  old versions are where authorisation checks are most often missing. Agents try /v1/ as soon as they
+  see /v2/. Set DeprecatedApi at the top of the query to the retired versions. Alert-only: raises an
+  alert, takes no automated action.
+severity: "Medium"
+requiredDataConnectors:
+  - connectorId: Syslog
+    dataTypes:
+      - Syslog
+  - connectorId: AzureMonitor
+    dataTypes:
+      - W3CIISLog
+queryFrequency: "PT15M"
+queryPeriod: "PT15M"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - Discovery
   - InitialAccess
 relevantTechniques:
   - T1190
-customDetails:
-  Answered: Answered
-  Requests: Requests
-  Paths: PathList
-  UserAgents: UserAgentList
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: SrcIp
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] Deprecated API used by {{SrcIp}} ({{Answered}} answered)"
-  alertDescriptionFormat: "{{Answered}} of {{Requests}} requests answered on {{PathList}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: true
-    lookbackDuration: PT5H
-    matchingMethod: AnyAlert
-query: |-
+query: |
+  // NginxAccessIdent: Syslog ProcessName of your nginx access log.
+  let NginxAccessIdent = "nginx_access";
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -56,7 +36,7 @@ query: |-
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
   let WebRequests = union isfuzzy=true
       (Syslog
-          | where ProcessName == "__NGINX_IDENT__"
+          | where ProcessName == NginxAccessIdent
           | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
           | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
           | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
@@ -69,7 +49,8 @@ query: |-
               Query = iff(csUriQuery == "-", "", csUriQuery), Status = toint(scStatus),
               UserAgent = replace_string(csUserAgent, "+", " "))
       | where isnotempty(SrcIp) and SrcIp !in ("127.0.0.1", "::1");
-  let DeprecatedApi = @"__DEPRECATED_API_REGEX__";
+  // DeprecatedApi: Retired API versions that should no longer be called.
+  let DeprecatedApi = @"^/api/v1/";
   WebRequests
   | where Path matches regex DeprecatedApi
   | summarize Requests = count(), Answered = countif(Status between (200 .. 299)),
@@ -80,3 +61,30 @@ query: |-
       SampleList = strcat_array(Samples, " | "), UserAgentList = strcat_array(UserAgents, " | ")
   | extend PathList = strcat_array(Paths, ", ")
   | project FirstSeen, LastSeen, SrcIp, Computer, Answered, Requests, PathList, HostList, UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] Deprecated API used by {{SrcIp}} ({{Answered}} answered)'
+  alertDescriptionFormat: '{{Answered}} of {{Requests}} requests answered on {{PathList}}'
+customDetails:
+  Answered: Answered
+  Requests: Requests
+  Paths: PathList
+  UserAgents: UserAgentList
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+version: "0.1.0"
+kind: "Scheduled"

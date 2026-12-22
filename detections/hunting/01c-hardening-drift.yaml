@@ -1,6 +1,6 @@
 id: "dc5c9c3f-4b4a-5969-a61e-71202ed57717"
 name: "[ARTEX] Hardening drift Microsoft calls out"
-description: "- Defender exclusions for the ASP.NET temporary compilation folder: remove them. - Switch.System.IO.UseLegacyPathHandling: Microsoft's mitigation sets it to false. Registry events only show CHANGES inside the lookback. Existing values need a configuration check (Intune, GPO report or live response). urlLinePragmas / LinePragmas in @Page/@Control/@Master directives live in files and aren't visible here. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Changes to the hardening Microsoft calls out for NemesIIS: Defender exclusions added for the ASP.NET temporary compilation folder, which should be removed, and Switch.System.IO.UseLegacyPathHandling, which Microsoft's mitigation sets to false. Registry events only show changes inside the lookback, so check existing values with Intune, a GPO report or live response. urlLinePragmas and LinePragmas in page directives live in files and are not visible here. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 30d;
   DeviceRegistryEvents

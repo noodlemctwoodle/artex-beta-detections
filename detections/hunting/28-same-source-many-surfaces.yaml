@@ -1,6 +1,6 @@
 id: "4355daef-7389-53e0-8191-872602a89bd2"
 name: "[ARTEX] Same source across several surfaces in a day"
-description: "Light versions of 12b, 18, 20 and 21 keyed on IP. An address that bursts against your web apps, trips the CVE WAF rules, sprays Entra AND validates app secrets is one operator running an agent fleet. Run daily; two or more surfaces is a case. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
+description: "One address that appears across several surfaces in a day: bursts against your web apps, hits on the CVE WAF rules, an Entra spray and app secret validation. The query uses lighter versions of the Azure WAF, many-tool-families, password-spray and secret-validation queries, joined on IP. Run it daily and open a case when two or more surfaces match. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 1d;
   let ApprovedIPs = dynamic([]);

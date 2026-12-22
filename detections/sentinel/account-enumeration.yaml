@@ -1,21 +1,19 @@
-key: account-enumeration
+id: "215afbf2-2d1e-54b8-9da2-612bd66c92af"
 name: "[ARTEX] Account / username enumeration"
-kind: Scheduled
-version: 1.0.0
-severity: Medium
-description: |-
-  A burst of "user does not exist" logon failures across MANY distinct candidate names from one
-  source — username/account enumeration before a spray. ARTEX probes lots of usernames to learn
-  which are valid. Keys on the user-not-found reason: 4625 SubStatus 0xC0000064, 4771 failure 0x6
-  (principal unknown), 4776 status 0xC0000064. Threshold is on DISTINCT missing names (a valid user
-  can rarely emit 0xC0000064). Generic / host-agnostic. Alert-only.
+description: |
+  One source producing many "user does not exist" logon failures for different account names in a
+  short window. ARTEX tries long lists of usernames to learn which exist before it sprays passwords.
+  The rule keys on the user-not-found reasons (4625 SubStatus 0xC0000064, 4771 failure code 0x6, 4776
+  status 0xC0000064) and counts distinct missing names, because a real user can occasionally produce
+  0xC0000064 too. Alert-only: raises an alert, takes no automated action.
+severity: "Medium"
 requiredDataConnectors:
   - connectorId: SecurityEvents
     dataTypes:
       - SecurityEvent
-queryFrequency: PT1H
-queryPeriod: PT1H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - Discovery
@@ -23,25 +21,7 @@ tactics:
 relevantTechniques:
   - T1087.002
   - T1589.002
-customDetails:
-  DistinctMissing: DistinctMissing
-  Names: Names
-  FirstSeen: FirstSeen
-  LastSeen: LastSeen
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: Src
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   SecurityEvent
   | where EventID in (4625, 4771, 4776)
   | extend SubStatus = tolower(tostring(column_ifexists("SubStatus", "")))
@@ -60,3 +40,23 @@ query: |-
       by Src, TimeBin = bin(TimeGenerated, 15m)
   | where DistinctMissing >= 10
   | project TimeBin, Src, Computer, DistinctMissing, Names, FirstSeen, LastSeen
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: Src
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+customDetails:
+  DistinctMissing: DistinctMissing
+  Names: Names
+  FirstSeen: FirstSeen
+  LastSeen: LastSeen
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

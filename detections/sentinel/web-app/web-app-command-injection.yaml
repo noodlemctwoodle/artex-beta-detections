@@ -1,21 +1,23 @@
-key: web-app-command-injection
-# Generic web-application rule: works on any nginx (Syslog) or IIS (W3CIISLog) site. Any
-# __PLACEHOLDERS__ are filled at deploy time by bicep/modules/sentinel/web-app-rules.bicep, so
-# no site paths live in this file. Alert-only. Beta: see detections/sentinel/web-app/README.md.
+id: "8d16260e-b826-5a13-946e-f85231d959e9"
 name: "[ARTEX] Web app: command injection in a request parameter"
-kind: Scheduled
-version: 0.1.0
-severity: High
-description: |-
-  A request parameter chained a shell command onto its value (;, |, &&, a backtick, $( or an encoded
-  newline followed by whoami, id, uname, curl, wget, nslookup, ping, powershell, cmd /c and
-  similar). Agents test a diagnostics or ping page exactly this way, usually with whoami or id
-  first. Fires on one answered request (2xx or 500, since a broken command often errors) or on five
-  attempts from one address. Only parameters in the URL are visible: injection in a form body needs
-  the application's own logging. Alert-only.
-queryFrequency: PT15M
-queryPeriod: PT15M
-triggerOperator: gt
+description: |
+  A request parameter added a shell command to its value (;, |, &&, a backtick, $( or an encoded
+  newline, followed by whoami, id, uname, curl, wget, nslookup, ping, powershell, cmd /c and similar).
+  Agents test a diagnostics or ping page this way, usually starting with whoami or id. Fires on one
+  answered request (2xx, or 500 because a broken command often errors) or on five attempts from one
+  address. Only URL parameters are visible; injection in a form body needs the application's own
+  logging. Alert-only: raises an alert, takes no automated action.
+severity: "High"
+requiredDataConnectors:
+  - connectorId: Syslog
+    dataTypes:
+      - Syslog
+  - connectorId: AzureMonitor
+    dataTypes:
+      - W3CIISLog
+queryFrequency: "PT15M"
+queryPeriod: "PT15M"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - InitialAccess
@@ -23,33 +25,9 @@ tactics:
 relevantTechniques:
   - T1190
   - T1059
-customDetails:
-  Answered: Answered
-  Attempts: Attempts
-  Paths: PathList
-  Samples: SampleList
-  UserAgents: UserAgentList
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: SrcIp
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] Command injection attempted from {{SrcIp}} ({{Answered}} answered)"
-  alertDescriptionFormat: "Injection in {{PathList}}. Samples: {{SampleList}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: true
-    lookbackDuration: PT5H
-    matchingMethod: AnyAlert
-query: |-
+query: |
+  // NginxAccessIdent: Syslog ProcessName of your nginx access log.
+  let NginxAccessIdent = "nginx_access";
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -60,7 +38,7 @@ query: |-
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
   let WebRequests = union isfuzzy=true
       (Syslog
-          | where ProcessName == "__NGINX_IDENT__"
+          | where ProcessName == NginxAccessIdent
           | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
           | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
           | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
@@ -87,3 +65,31 @@ query: |-
       SampleList = strcat_array(Samples, " | "), UserAgentList = strcat_array(UserAgents, " | ")
   | extend PathList = strcat_array(Paths, ", ")
   | project FirstSeen, LastSeen, SrcIp, Computer, Answered, Attempts, PathList, SampleList, HostList, UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] Command injection attempted from {{SrcIp}} ({{Answered}} answered)'
+  alertDescriptionFormat: 'Injection in {{PathList}}. Samples: {{SampleList}}'
+customDetails:
+  Answered: Answered
+  Attempts: Attempts
+  Paths: PathList
+  Samples: SampleList
+  UserAgents: UserAgentList
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+version: "0.1.0"
+kind: "Scheduled"

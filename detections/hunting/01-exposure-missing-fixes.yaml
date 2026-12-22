@@ -1,6 +1,6 @@
 id: "a42c686c-49de-5c1e-a7c6-b6e28d29c14c"
 name: "[ARTEX] Exposure: devices missing the fixes, and whether they actually run IIS"
-description: "NemesIIS = 8 Dec .NET Framework update, CVE-2026-105519 = 10 Dec OOB Windows update (KB5143580 Server 2025, KB5143584 Server 2022, KB5143581/2 for 1607/1809 builds), IIS2Bleed = 8 Dec Windows cumulative update. Servers need all three plus a reboot. Workstations with RunsIIS = false are usually Visual Studio / IIS Express installs. Runs in Defender XDR advanced hunting only. Interactive hunting query, not a scheduled rule."
+description: "Devices missing the NemesIIS fix (the 8 December .NET Framework update), the CVE-2026-105519 fix (the 10 December out-of-band Windows update: KB5143580 for Server 2025, KB5143584 for Server 2022, KB5143581 and KB5143582 for the 1607 and 1809 builds) or the IIS2Bleed fix (the 8 December Windows cumulative update), and whether each one runs IIS. Servers need all three plus a reboot. Workstations with RunsIIS = false are usually Visual Studio or IIS Express installs. Runs in Defender XDR advanced hunting only. Interactive hunting query, not a scheduled rule."
 query: |
   let IISHosts = DeviceProcessEvents
       | where Timestamp > ago(7d)

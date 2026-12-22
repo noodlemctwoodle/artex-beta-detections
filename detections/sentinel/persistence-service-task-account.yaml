@@ -1,21 +1,19 @@
-key: persistence-service-task-account
+id: "92047673-6580-5354-ae0c-1e2e22c7531d"
 name: "[ARTEX] New service, scheduled task or privileged account"
-kind: Scheduled
-version: 1.0.0
-severity: Medium
-description: |-
-  Host/domain persistence and privilege events: a new service (7045/4697), a new scheduled task
-  (4698), a new local account (4720), or a member added to a privileged group (4728/4732 for
-  Administrators / Domain Admins / Enterprise Admins / Schema Admins). ARTEX uses these to persist
-  and escalate after a foothold. Generic — baseline your legitimate deploy/service accounts.
-  Alert-only.
+description: |
+  Persistence and privilege changes on hosts and in the domain: a new service (7045 or 4697), a new
+  scheduled task (4698), a new local account (4720), or a member added to Administrators, Domain
+  Admins, Enterprise Admins or Schema Admins (4728, 4732). ARTEX uses these to keep and raise access
+  after a foothold. Baseline your legitimate deployment and service accounts first. Alert-only: raises
+  an alert, takes no automated action.
+severity: "Medium"
 requiredDataConnectors:
   - connectorId: SecurityEvents
     dataTypes:
       - SecurityEvent
-queryFrequency: PT1H
-queryPeriod: PT1H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - Persistence
@@ -25,23 +23,7 @@ relevantTechniques:
   - T1053.005
   - T1136.001
   - T1098
-customDetails:
-  EventID: EventID
-  Detail: Detail
-entityMappings:
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-  - entityType: Account
-    fieldMappings:
-      - identifier: Name
-        columnName: Account
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   SecurityEvent
   | where EventID in (7045, 4697, 4698, 4720, 4728, 4732)
   // The AMA connector leaves ServiceName empty for 7045, so read service name and image from EventData.
@@ -69,3 +51,21 @@ query: |-
         EventID in (4728, 4732), strcat("Added ", MemberName, " to privileged group (", grpSid, ")"),
         "persistence event")
   | project TimeGenerated, Computer, Account, EventID, Detail
+entityMappings:
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: Account
+customDetails:
+  EventID: EventID
+  Detail: Detail
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

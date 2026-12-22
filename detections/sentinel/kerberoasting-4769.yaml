@@ -1,43 +1,27 @@
-key: kerberoasting-4769
+id: "01c82b7b-00fe-5b2f-85b6-3da3b521b080"
 name: "[ARTEX] Kerberoasting (RC4 TGS for an SPN account)"
-kind: Scheduled
-version: 1.0.0
-severity: High
-description: |-
-  TGS (4769) requests for user-account SPNs using weak RC4 (0x17) encryption. Alert-only — raises an incident, no isolation.
+description: |
+  A Kerberos service ticket (4769) requested with RC4 (0x17) for a service that is not a machine
+  account or krbtgt. Any domain user can request these tickets, and an RC4 ticket for a service
+  running under a user account can be cracked offline for that account's password. Current Windows
+  clients ask for AES, so RC4 requests are unusual. Results are grouped per requesting account and
+  client each hour, with the services requested. Needs Audit Kerberos Service Ticket Operations
+  (Success) on domain controllers. Long random service account passwords, or group managed service
+  accounts, make the tickets useless to crack. Alert-only: raises an alert, takes no automated action.
+severity: "High"
 requiredDataConnectors:
   - connectorId: SecurityEvents
     dataTypes:
       - SecurityEvent
-queryFrequency: PT1H
-queryPeriod: PT1H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - CredentialAccess
 relevantTechniques:
   - T1558.003
-customDetails:
-  RequestCount: RequestCount
-  Services: Services
-entityMappings:
-  - entityType: Account
-    fieldMappings:
-      - identifier: Name
-        columnName: Account
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: Client
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   SecurityEvent
   | where EventID == 4769
   // column_ifexists keeps the rule valid before any 4769 has populated these columns.
@@ -55,3 +39,25 @@ query: |-
   | summarize RequestCount = count(), Services = make_set(ServiceName, 20) by TimeBin = bin(TimeGenerated, 1h), Account = TargetUserName, Client = IpAddress, Computer
   | where RequestCount >= 1
   | project TimeBin, Account, Client, Computer, RequestCount, Services
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: Account
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: Client
+customDetails:
+  RequestCount: RequestCount
+  Services: Services
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

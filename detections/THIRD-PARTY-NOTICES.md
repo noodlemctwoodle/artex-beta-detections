@@ -12,12 +12,13 @@ the upstream licence(s) as required.
 - Licence: MIT
 - Copyright: © 2026 ThreatDefence Pty Ltd and contributors
 
-Detections adapted from this project (all alert-only, scoped to the range hostnames):
+Detections adapted from this project (all alert-only, rewritten in the Sentinel-As-Code schema):
 
 | File | Detection |
 |---|---|
 | `sentinel/agentic-artex-code-useragent.yaml` | ARTEX code-default user agent (norma WebFetch / update check) |
 | `sentinel/agentic-three-tactics-15min.yaml` | Three ATT&CK tactics on one host, account or address in 15 minutes |
+| `sentinel/azurehound-graph-sweep.yaml` | AzureHound / Graph enumeration sweep |
 | `defender-xdr/agentic-artex-exec-wrapper.yaml` | ARTEX agent shell / recording-proxy markers on a host |
 | `defender-xdr/agentic-ai-agent-attack-tools.yaml` | Attack tool started under an AI-agent CLI |
 

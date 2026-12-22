@@ -1,59 +1,74 @@
-key: ransomware-extension-activity
+id: "ransomware-extension-activity"
 displayName: "[ARTEX] Ransomware file extension activity detected"
-isEnabled: true
-source: "Sentinel-As-Code (Apache-2.0), https://github.com/noodlemctwoodle/Sentinel-As-Code"
-description: |-
+description: |
   One process created or renamed more than five files with a known ransomware extension in an hour,
-  consistent with active encryption. Covers any host; the Mallox / .rox follow-on rule covers the
-  NemesIIS chain specifically. Adapted with an explicit extension filter: the upstream query counted
-  every file create, so busy processes (the Azure guest log collector, PowerShell policy tests) raised
-  it every hour on every Windows host. Upstream isolation, AV-scan and investigation actions removed.
-  Alert-only.
+  which looks like active encryption. It covers any ransomware family; the Mallox (.rox) follow-on
+  rule covers the NemesIIS chain specifically. Adapted from Sentinel-As-Code with an explicit
+  extension list, because the original counted every file created and fired every hour on busy
+  processes. Its isolation, antivirus scan and investigation actions were removed. Runs on every host;
+  set HostScopePrefix at the top of the query to limit it to hosts whose names start with a prefix.
+  Alert-only: raises an alert, takes no automated action.
+
   Source: Sentinel-As-Code (Apache-2.0), https://github.com/noodlemctwoodle/Sentinel-As-Code
-severity: high
-category: Impact
-mitreTechniques:
-  - T1486
-period: 1H
-impactedAssets:
-  - device
-entityMappings:
-  hosts:
-    - deviceIdColumn: DeviceId
-      nameColumn: DeviceName
-  accounts:
-    - sidColumn: InitiatingProcessAccountSid
-      nameColumn: InitiatingProcessAccountUpn
-customDetails:
-  FileCount: FileCount
-  Files: Files
-  Process: InitiatingProcessFileName
-  CommandLine: InitiatingProcessCommandLine
-responseActions: []
-query: |-
-  // Known ransomware extensions only. The upstream rule summarised every file create, so any process
-  // writing more than five files in an hour (the Azure guest agent, PowerShell) fired on every host.
-  let RangePrefix = "__PREFIX__";
-  let RansomExt = dynamic(["locked", "encrypted", "crypted", "crypt", "lockbit", "ryk", "conti", "rox", "mallox",
-      "akira", "basta", "royal", "hive", "clop", "cl0p", "ragnar", "phobos", "wncry", "wnry", "wncryt", "cerber",
-      "locky", "zepto", "dharma", "djvu", "medusa", "rhysida", "8base", "blacksuit", "babuk", "lockfile",
-      "avoslocker", "noescape", "qilin", "blackbyte"]);
-  DeviceFileEvents
-  | where Timestamp > ago(1h)
-  | where DeviceName startswith RangePrefix
-  | where ActionType in ("FileCreated", "FileRenamed")
-  | where FolderPath !startswith "C:\\Windows\\Temp"
-  | extend FileExtension = tolower(extract(@"\.([^.\\]+)$", 1, FileName))
-  | where FileExtension in (RansomExt)
-  | summarize (Timestamp, ReportId) = arg_max(Timestamp, ReportId),
-      FileCount = count(), FileList = make_set(FileName, 10)
-      by DeviceId, DeviceName,
-         InitiatingProcessAccountUpn, InitiatingProcessAccountSid,
-         InitiatingProcessFileName, InitiatingProcessCommandLine,
-         InitiatingProcessSHA1
-  | where FileCount > 5
-  | extend Files = strcat_array(FileList, ", ")
-  | project Timestamp, DeviceId, DeviceName, ReportId,
-            InitiatingProcessAccountUpn, InitiatingProcessAccountSid,
-            InitiatingProcessFileName, InitiatingProcessCommandLine,
-            InitiatingProcessSHA1, FileCount, Files
+status: "enabled"
+queryCondition:
+  queryText: |
+    // HostScopePrefix: leave empty to run on every host, or set a host-name prefix to limit the rule.
+    let HostScopePrefix = "";
+    // Known ransomware extensions only. The upstream rule summarised every file create, so any process
+    // writing more than five files in an hour (the Azure guest agent, PowerShell) fired on every host.
+    let RansomExt = dynamic(["locked", "encrypted", "crypted", "crypt", "lockbit", "ryk", "conti", "rox", "mallox",
+        "akira", "basta", "royal", "hive", "clop", "cl0p", "ragnar", "phobos", "wncry", "wnry", "wncryt", "cerber",
+        "locky", "zepto", "dharma", "djvu", "medusa", "rhysida", "8base", "blacksuit", "babuk", "lockfile",
+        "avoslocker", "noescape", "qilin", "blackbyte"]);
+    DeviceFileEvents
+    | where Timestamp > ago(1h)
+    | where DeviceName startswith HostScopePrefix
+    | where ActionType in ("FileCreated", "FileRenamed")
+    | where FolderPath !startswith "C:\\Windows\\Temp"
+    | extend FileExtension = tolower(extract(@"\.([^.\\]+)$", 1, FileName))
+    | where FileExtension in (RansomExt)
+    | summarize (Timestamp, ReportId) = arg_max(Timestamp, ReportId),
+        FileCount = count(), FileList = make_set(FileName, 10)
+        by DeviceId, DeviceName,
+           InitiatingProcessAccountUpn, InitiatingProcessAccountSid,
+           InitiatingProcessFileName, InitiatingProcessCommandLine,
+           InitiatingProcessSHA1
+    | where FileCount > 5
+    | extend Files = strcat_array(FileList, ", ")
+    | project Timestamp, DeviceId, DeviceName, ReportId,
+              InitiatingProcessAccountUpn, InitiatingProcessAccountSid,
+              InitiatingProcessFileName, InitiatingProcessCommandLine,
+              InitiatingProcessSHA1, FileCount, Files
+schedule:
+  frequency: PT1H
+detectionAction:
+  alertTemplate:
+    title: "[ARTEX] Ransomware file extension activity detected"
+    description: |
+      One process created or renamed more than five files with a known ransomware extension in an hour,
+      which looks like active encryption. It covers any ransomware family; the Mallox (.rox) follow-on
+      rule covers the NemesIIS chain specifically. Adapted from Sentinel-As-Code with an explicit
+      extension list, because the original counted every file created and fired every hour on busy
+      processes. Its isolation, antivirus scan and investigation actions were removed. Runs on every host;
+      set HostScopePrefix at the top of the query to limit it to hosts whose names start with a prefix.
+      Alert-only: raises an alert, takes no automated action.
+
+      Source: Sentinel-As-Code (Apache-2.0), https://github.com/noodlemctwoodle/Sentinel-As-Code
+    severity: high
+    tactics:
+      - tactic: Impact
+        techniques:
+          - technique: T1486
+    entityMappings:
+      hosts:
+        - deviceIdColumn: DeviceId
+          nameColumn: DeviceName
+      accounts:
+        - sidColumn: InitiatingProcessAccountSid
+          nameColumn: InitiatingProcessAccountUpn
+    customDetails:
+      FileCount: FileCount
+      Files: Files
+      Process: InitiatingProcessFileName
+      CommandLine: InitiatingProcessCommandLine

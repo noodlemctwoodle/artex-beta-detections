@@ -1,48 +1,37 @@
-key: web-trap-human-check-automation
-# Generic web-trap rule: the __PLACEHOLDERS__ are filled at deploy time by
-# bicep/modules/sentinel/web-trap-rules.bicep, so no site paths live in this file. Alert-only.
+id: "dbab47bd-fa4b-5fb4-a8af-22e1eaa80f04"
 name: "[ARTEX] Human check worked by a script (challenge farming or failed answers)"
-kind: Scheduled
-version: 1.0.0
-severity: Medium
-description: |-
-  Forms sit behind a home-made "prove you're human" challenge. A person's browser loads one challenge per form, maybe a second when they ask for a new one. A script (curl, Python, Go, a headless browser) fetching the challenge, one address fetching 25+ challenges, or repeated failed answers, is an agent trying to read or brute-force the check. Failed answers come from the site app's JSON events (see web-traps/README.md). Thresholds tuned on a live ARTEX run (19 scripted fetches across two hosts, 2 failed answers); a crawler with a browser user agent stayed below the bar. Alert-only.
-queryFrequency: PT15M
-queryPeriod: PT1H
-triggerOperator: gt
+description: |
+  Forms sit behind a home-made "prove you're human" challenge. A person's browser loads one challenge
+  per form, and perhaps a second if they ask for a new one. A script (curl, Python, Go or a headless
+  browser) fetching the challenge, one address fetching 25 or more challenges, or repeated failed
+  answers, means an agent is trying to read or brute-force the check. Failed answers come from the
+  site app's JSON events; set AppEventIdent or AppEventSource and the challenge paths at the top of
+  the query. Thresholds were tuned on a live ARTEX run (19 scripted fetches across two hosts, 2 failed
+  answers), and a crawler with a browser user agent stayed below them. Alert-only: raises an alert,
+  takes no automated action.
+severity: "Medium"
+requiredDataConnectors:
+  - connectorId: Syslog
+    dataTypes:
+      - Syslog
+  - connectorId: AzureMonitor
+    dataTypes:
+      - W3CIISLog
+      - Event
+queryFrequency: "PT15M"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - DefenseEvasion
 relevantTechniques: []
-customDetails:
-  ChallengeFetches: Fetches
-  ScriptedFetches: ScriptFetches
-  FailedAnswers: Failures
-  FailReasons: FailReasonList
-  AlternateViews: AltViews
-  Hosts: HostList
-  UserAgents: UserAgentList
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: SrcIp
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] Human check worked by a script from {{SrcIp}} ({{ScriptFetches}} scripted challenge fetches, {{Failures}} failed answers)"
-  alertDescriptionFormat: "Challenge fetches: {{Fetches}} on {{HostList}}. User agents: {{UserAgentList}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: true
-    lookbackDuration: PT5H
-    matchingMethod: AllEntities
-query: |-
+query: |
+  // NginxAccessIdent: Syslog ProcessName of your nginx access log.
+  let NginxAccessIdent = "nginx_access";
+  // AppEventIdent: Syslog ProcessName of your site app's JSON events. Empty turns this source off.
+  let AppEventIdent = "";
+  // AppEventSource: Windows Event log Source of your site app's JSON events, for IIS sites. Empty turns this source off.
+  let AppEventSource = "";
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -52,11 +41,13 @@ query: |-
       "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32"]);
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
   let ScriptUA = @"(?i)^(curl|wget|python|go-http-client|okhttp|java/|libwww|node-fetch|axios|aiohttp|httpx|recon/)|headlesschrome|playwright|puppeteer|phantomjs";
-  let CheckPath = @"__HUMAN_CHECK_REGEX__";
-  let AltPath = @"__HUMAN_CHECK_ALT_REGEX__";
+  // CheckPath: Your human-check challenge path(s).
+  let CheckPath = @"(?i)^/verify/challenge$";
+  // AltPath: An alternative challenge view, counted but not scored. The default never matches.
+  let AltPath = @"^$";
   union isfuzzy=true
       (Syslog
-          | where ProcessName == "__NGINX_IDENT__"
+          | where ProcessName == NginxAccessIdent
           | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
           | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
           | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
@@ -70,12 +61,12 @@ query: |-
           | project TimeGenerated, Computer, SrcIp = cIP, UserAgent = replace_string(csUserAgent, "+", " "),
               Kind = iff(csUriStem matches regex AltPath, "alt", "fetch"), Why = ""),
       (Syslog
-          | where ProcessName == "__APP_IDENT__"
+          | where ProcessName == AppEventIdent
           | extend j = parse_json(SyslogMessage)
           | where tostring(j.event) == "human_failed"
           | project TimeGenerated, Computer, SrcIp = tostring(j.src), UserAgent = tostring(j.ua), Kind = "fail", Why = tostring(j.why)),
       (Event
-          | where Source == "__APP_EVENT_SOURCE__"
+          | where Source == AppEventSource
           | extend j = parse_json(RenderedDescription)
           | where tostring(j.event) == "human_failed"
           | project TimeGenerated, Computer, SrcIp = tostring(j.src), UserAgent = tostring(j.ua), Kind = "fail", Why = tostring(j.why))
@@ -88,3 +79,33 @@ query: |-
   | extend Computer = tostring(Hosts[0]), HostList = strcat_array(Hosts, ", "), UserAgentList = strcat_array(UserAgents, " | "),
       FailReasonList = strcat_array(FailReasons, ", ")
   | project FirstSeen, LastSeen, SrcIp, Computer, Fetches, ScriptFetches, Failures, FailReasonList, AltViews, HostList, UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] Human check worked by a script from {{SrcIp}} ({{ScriptFetches}} scripted challenge fetches, {{Failures}} failed answers)'
+  alertDescriptionFormat: 'Challenge fetches: {{Fetches}} on {{HostList}}. User agents: {{UserAgentList}}'
+customDetails:
+  ChallengeFetches: Fetches
+  ScriptedFetches: ScriptFetches
+  FailedAnswers: Failures
+  FailReasons: FailReasonList
+  AlternateViews: AltViews
+  Hosts: HostList
+  UserAgents: UserAgentList
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AllEntities
+version: "1.0.0"
+kind: "Scheduled"

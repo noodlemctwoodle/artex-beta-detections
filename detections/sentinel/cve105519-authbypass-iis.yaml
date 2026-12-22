@@ -1,50 +1,31 @@
-key: cve105519-authbypass-iis
+id: "88f56dfc-ff5f-532b-9bef-309a65a5afa4"
 name: "[ARTEX] CVE-2026-105519 auth-bypass heuristic on IIS"
-kind: Scheduled
-version: 1.0.0
-severity: High
-description: |-
-  CVE-2026-105519 path-equivalence auth bypass on an IIS site: an anonymous 2xx response to a Forms-auth
-  protected path reached through an alternate spelling of that path (cookieless segments, ::$DATA,
-  ;params, trailing dots/spaces, duplicate slashes). Forms auth normally answers anonymous requests
-  to a protected path with 302/401. Alert-only — raises an incident, no isolation. Needs tuning.
+description: |
+  An anonymous 2xx response from an IIS site to a Forms-auth protected path that was reached through
+  an alternate spelling of the path (cookieless segments, ::$DATA, ;params, trailing dots or spaces,
+  duplicate slashes). This is the CVE-2026-105519 path-equivalence auth bypass. Forms auth normally
+  answers anonymous requests for a protected path with 302 or 401. Expect to tune it for your sites.
+  Runs on every host; set HostScopePrefix at the top of the query to limit it to hosts whose names
+  start with a prefix. Alert-only: raises an alert, takes no automated action.
+severity: "High"
 requiredDataConnectors:
   - connectorId: AzureMonitor
     dataTypes:
       - W3CIISLog
-queryFrequency: PT1H
-queryPeriod: PT3H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT3H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - InitialAccess
   - DefenseEvasion
 relevantTechniques:
   - T1190
-customDetails:
-  Site: sSiteName
-  NormalisedPath: NormStem
-  BypassHits: BypassHits
-  RawPaths: RawPaths
-  Methods: Methods
-  UserAgents: UserAgents
-  DeniedRequests: DeniedRequests
-entityMappings:
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: cIP
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
+  // HostScopePrefix: leave empty to run on every host, or set a host-name prefix to limit the rule.
+  let HostScopePrefix = "";
   let Normalised = W3CIISLog
-      | where Computer startswith "__PREFIX__"
+      | where Computer startswith HostScopePrefix
       | where csUserName == "-" or isempty(csUserName)
       | extend RawStem = tolower(csUriStem)
       | extend NormStem = tolower(url_decode(csUriStem))
@@ -67,3 +48,26 @@ query: |-
       DeniedRequests = max(DeniedRequests)
       by Computer, sSiteName, NormStem, cIP
   | order by BypassHits desc
+entityMappings:
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: cIP
+customDetails:
+  Site: sSiteName
+  NormalisedPath: NormStem
+  BypassHits: BypassHits
+  RawPaths: RawPaths
+  Methods: Methods
+  UserAgents: UserAgents
+  DeniedRequests: DeniedRequests
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

@@ -1,6 +1,6 @@
 id: "f57c938a-f2cd-5e47-b5e0-30da51ca081f"
 name: "[ARTEX] CVE-2026-105519 heuristic: anonymous 2xx on a Forms-auth protected path, reached through an alternate spelling of that path"
-description: "Catches variants 13a's single regex misses. Forms auth normally answers anonymous requests to a protected path with 302 (to loginUrl) or 401. We normalise each path (decode, lowercase, strip cookieless segments, ::$DATA, ;params, trailing dots/spaces, duplicate slashes) and flag anonymous 2xx responses where the raw path differs from the normalised one and the normalised path is otherwise denied to anonymous users. This will need tuning. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
+description: "A heuristic for CVE-2026-105519 variants that the WAF-signature query's single regex misses. Forms auth normally answers anonymous requests to a protected path with 302 (to loginUrl) or 401. The query normalises each path (decoding, lowercasing, and stripping cookieless segments, ::$DATA, ;params, trailing dots or spaces and duplicate slashes), then flags anonymous 2xx responses where the raw path differs from the normalised one and the normalised path is otherwise denied to anonymous users. Expect to tune it. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let Normalised = W3CIISLog

@@ -1,6 +1,6 @@
 id: "92dba42a-4d35-5b5e-a3cc-744eeaa399a2"
 name: "[ARTEX] Defender Antivirus detections for the IIS families and ARTEX"
-description: "NemesIIS: Exploit:Script/IISNemes.A!gen / .A!exchg / .A!sp / .BB / .BC / .BD, Behavior:Win32/SuspSharePointInstance.G, Behavior:Win32/SharePointLoadShell.G CVE-2026-105519: Exploit:Win32/IISMemLeak.BT, Exploit:Script/IISLeak.A Machine-key code injection (Feb 2025 post): Backdoor:MSIL/GodZillaMod.A, Trojan:Win32/WebShellTerminal, Backdoor:MSIL/Godzela ARTEX: Behavior:Win64/ArtexAI (Microsoft, 25 Nov; seen via secondary reporting) Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Defender Antivirus detections for the IIS exploit families and ARTEX. For NemesIIS, Exploit:Script/IISNemes.* and the SharePoint behaviour detections. For CVE-2026-105519, Exploit:Win32/IISMemLeak.BT and Exploit:Script/IISLeak.A. For machine-key code injection, Backdoor:MSIL/GodZillaMod.A, Trojan:Win32/WebShellTerminal and Backdoor:MSIL/Godzela. For ARTEX, Behavior:Win64/ArtexAI, reported by Microsoft through secondary sources. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let ThreatFamilies = dynamic(["IISNemes", "SuspSharePointInstance", "SharePointLoadShell", "IISMemLeak", "IISLeak", "GodZillaMod", "Godzela", "WebShellTerminal", "ArtexAI"]);

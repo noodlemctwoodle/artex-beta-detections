@@ -1,6 +1,6 @@
 id: "c63505a7-070c-55c8-ac0b-ed91c97bc24b"
 name: "[ARTEX] Machine-pace commands from non-IIS web servers"
-description: "Section 15a for everything that isn't w3wp: nginx, Apache, PHP-FPM, Tomcat, Node running as a service account. CrowdStrike: 83% of ARTEX incidents had initial access at the application layer, not just IIS. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "The machine-pace query for web servers other than IIS, such as nginx, Apache, PHP-FPM, Tomcat and Node running as a service account. CrowdStrike found initial access at the application layer in 83% of ARTEX incidents, and much of that was not IIS. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let BurstWindow = 2m;

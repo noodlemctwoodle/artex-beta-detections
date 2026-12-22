@@ -1,50 +1,25 @@
-key: bruteforce-single-account
+id: "b0614d78-7196-5bcf-9ae3-39c897cc7e76"
 name: "[ARTEX] Brute force against a single account"
-kind: Scheduled
-version: 1.0.0
-severity: Medium
-description: |-
-  Many bad-password logon failures against ONE account in a short window — classic credential
-  brute force. ARTEX is often very noisy at authentication, hammering a single account with a
-  password list. Keys on the bad-password reason (not lockout/expiry) across 4625 (interactive/
-  network), 4771 (Kerberos pre-auth) and 4776 (NTLM) so it generalises to any environment.
-  Alert-only — raises an incident, no isolation.
+description: |
+  Many bad-password logon failures against one account in a short window. ARTEX can be very noisy at
+  authentication and will run a password list against a single account. The rule counts only
+  bad-password failures, not lockouts or expired passwords, across 4625 (interactive and network),
+  4771 (Kerberos pre-authentication) and 4776 (NTLM), so it works in any Windows domain. Alert-only:
+  raises an alert, takes no automated action.
+severity: "Medium"
 requiredDataConnectors:
   - connectorId: SecurityEvents
     dataTypes:
       - SecurityEvent
-queryFrequency: PT1H
-queryPeriod: PT1H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - CredentialAccess
 relevantTechniques:
   - T1110.001
-customDetails:
-  Failures: Failures
-  Sources: Sources
-  SourceIPs: SrcSet
-  FirstSeen: FirstSeen
-  LastSeen: LastSeen
-entityMappings:
-  - entityType: Account
-    fieldMappings:
-      - identifier: Name
-        columnName: Account
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: Client
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   // Bad-password failures only: 4625 SubStatus 0xC000006A, 4771 failure 0x18, 4776 status 0xC000006A.
   SecurityEvent
   | where EventID in (4625, 4771, 4776)
@@ -64,3 +39,28 @@ query: |-
   | where Failures >= 15
   | extend Client = tostring(SrcSet[0])
   | project TimeBin, Account, Client, Computer, Failures, Sources, SrcSet, FirstSeen, LastSeen
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: Account
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: Client
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+customDetails:
+  Failures: Failures
+  Sources: Sources
+  SourceIPs: SrcSet
+  FirstSeen: FirstSeen
+  LastSeen: LastSeen
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

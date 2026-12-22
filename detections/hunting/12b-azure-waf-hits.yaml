@@ -1,6 +1,6 @@
 id: "e7237671-57fa-52df-81be-57346501b90c"
 name: "[ARTEX] Azure WAF hits on Microsoft's mitigation rules"
-description: "Custom rules from Microsoft's Azure WAF posts: CVE2026142748 (App Gateway / AGC), CVE2028142748 (the Front Door Std/Premium rule name as published, typo included), CVE2026142748AFDCLASSIC, CVE2026105519. Managed rules 930100 and 930110 (path traversal) are the other half of Microsoft's CVE-2026-105519 guidance; they're generic, so they only count when the same client also hit a CVE rule. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
+description: "Hits on the custom rules from Microsoft's Azure WAF posts: CVE2026142748 (Application Gateway and Application Gateway for Containers), CVE2028142748 (the Front Door Standard and Premium rule name as published, typo included), CVE2026142748AFDCLASSIC and CVE2026105519. Managed rules 930100 and 930110 (path traversal) make up the rest of Microsoft's CVE-2026-105519 guidance. They are generic, so they only count when the same client also hit a CVE rule. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let CveRuleRegex = @"(?i)(CVE202[68]142748|CVE2026105519)";

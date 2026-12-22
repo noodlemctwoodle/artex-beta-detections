@@ -1,20 +1,23 @@
-key: web-app-signin-bruteforce
-# Generic web-application rule: works on any nginx (Syslog) or IIS (W3CIISLog) site. Any
-# __PLACEHOLDERS__ are filled at deploy time by bicep/modules/sentinel/web-app-rules.bicep, so
-# no site paths live in this file. Alert-only. Beta: see detections/sentinel/web-app/README.md.
+id: "776352e2-49fb-5fe9-accd-36980c60a3b3"
 name: "[ARTEX] Web app: sign-in brute force, with or without success"
-kind: Scheduled
-version: 0.1.0
-severity: Medium
-description: |-
+description: |
   One address posted to a sign-in page eight or more times in 15 minutes without being let in. If a
-  later attempt from the same address succeeded, the alert says so: that is the moment an agent's
-  guessed or harvested credentials worked. Success is read from the response status (by default a
-  redirect, which is what most form logins return), so set loginSuccessStatusRegex if your login
-  answers 200 on success and 401 on failure. Set loginPathRegex to your sign-in paths. Alert-only.
-queryFrequency: PT15M
-queryPeriod: PT15M
-triggerOperator: gt
+  later attempt from the same address succeeded, the alert says so, because that is when an agent's
+  guessed or harvested credentials worked. Success is read from the response status, by default a
+  redirect, which most form logins return. Change SuccessStatus if your login answers 200 on success
+  and 401 on failure, and set LoginPath at the top of the query to your sign-in paths. Alert-only:
+  raises an alert, takes no automated action.
+severity: "Medium"
+requiredDataConnectors:
+  - connectorId: Syslog
+    dataTypes:
+      - Syslog
+  - connectorId: AzureMonitor
+    dataTypes:
+      - W3CIISLog
+queryFrequency: "PT15M"
+queryPeriod: "PT15M"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - CredentialAccess
@@ -22,33 +25,9 @@ tactics:
 relevantTechniques:
   - T1110
   - T1078
-customDetails:
-  Outcome: Outcome
-  Failed: Failed
-  Succeeded: Succeeded
-  Paths: PathList
-  UserAgents: UserAgentList
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: SrcIp
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] Sign-in brute force from {{SrcIp}} ({{Outcome}})"
-  alertDescriptionFormat: "{{Failed}} failed and {{Succeeded}} successful sign-ins on {{PathList}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: true
-    lookbackDuration: PT5H
-    matchingMethod: AnyAlert
-query: |-
+query: |
+  // NginxAccessIdent: Syslog ProcessName of your nginx access log.
+  let NginxAccessIdent = "nginx_access";
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -59,7 +38,7 @@ query: |-
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
   let WebRequests = union isfuzzy=true
       (Syslog
-          | where ProcessName == "__NGINX_IDENT__"
+          | where ProcessName == NginxAccessIdent
           | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
           | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
           | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
@@ -72,8 +51,10 @@ query: |-
               Query = iff(csUriQuery == "-", "", csUriQuery), Status = toint(scStatus),
               UserAgent = replace_string(csUserAgent, "+", " "))
       | where isnotempty(SrcIp) and SrcIp !in ("127.0.0.1", "::1");
-  let LoginPath = @"__LOGIN_PATH_REGEX__";
-  let SuccessStatus = @"__LOGIN_SUCCESS_STATUS_REGEX__";
+  // LoginPath: Your sign-in paths (only POSTs count).
+  let LoginPath = @"(?i)^/(account/)?(login|signin)(\.aspx|\.php)?$";
+  // SuccessStatus: The HTTP status a successful sign-in returns. Most form logins redirect.
+  let SuccessStatus = @"^30[1237]$";
   WebRequests
   | where Method == "POST" and Path matches regex LoginPath
   | extend Ok = tostring(Status) matches regex SuccessStatus
@@ -86,3 +67,31 @@ query: |-
       SampleList = strcat_array(Samples, " | "), UserAgentList = strcat_array(UserAgents, " | ")
   | extend PathList = strcat_array(Paths, ", ")
   | project FirstSeen, LastSeen, SrcIp, Computer, Outcome, Failed, Succeeded, PathList, HostList, UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] Sign-in brute force from {{SrcIp}} ({{Outcome}})'
+  alertDescriptionFormat: '{{Failed}} failed and {{Succeeded}} successful sign-ins on {{PathList}}'
+customDetails:
+  Outcome: Outcome
+  Failed: Failed
+  Succeeded: Succeeded
+  Paths: PathList
+  UserAgents: UserAgentList
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+version: "0.1.0"
+kind: "Scheduled"

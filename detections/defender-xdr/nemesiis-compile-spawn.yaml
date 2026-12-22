@@ -1,52 +1,67 @@
-key: nemesiis-compile-spawn
+id: "nemesiis-compile-spawn"
 displayName: "[ARTEX] NemesIIS compile-then-spawn (CVE-2026-142748)"
-isEnabled: true
-description: |-
-  NemesIIS (CVE-2026-142748) footprint on a range web host: the IIS worker compiles injected VB.NET/C#
-  (w3wp.exe -> vbc.exe / csc.exe) and within 10 seconds spawns an unexpected child process. Legitimate
-  first-request page compilation also launches the compiler; the child process is what separates
-  exploitation from normal compilation.
-severity: high
-category: InitialAccess
-mitreTechniques:
-  - T1190
-  - T1059
-period: 1H
-impactedAssets:
-  - device
-entityMappings:
-  hosts:
-    - deviceIdColumn: DeviceId
-      nameColumn: DeviceName
-  accounts:
-    - sidColumn: InitiatingProcessAccountSid
-    - sidColumn: AccountSid
-      nameColumn: AccountName
-  processes:
-    - commandLineColumn: ChildCmd
-customDetails:
-  Account: AccountName
-  AppPool: AppPool
-  Compiler: Compiler
-  ChildProcess: ChildProcess
-  ChildCmd: ChildCmd
-responseActions: []   # alert-only — no isolation on the range
-query: |-
-  let RangePrefix = "__PREFIX__";
-  let Compiles = DeviceProcessEvents
-      | where Timestamp > ago(1h)
-      | where DeviceName startswith RangePrefix
-      | where InitiatingProcessFileName =~ "w3wp.exe"
-      | where FileName in~ ("vbc.exe", "csc.exe")
-      | project DeviceId, DeviceName, CompileTime = Timestamp, W3wpPid = InitiatingProcessId, AppPoolCmd = InitiatingProcessCommandLine, Compiler = FileName;
-  let Children = DeviceProcessEvents
-      | where Timestamp > ago(1h)
-      | where InitiatingProcessFileName =~ "w3wp.exe"
-      | where FileName !in~ ("vbc.exe", "csc.exe", "cvtres.exe", "conhost.exe", "WerFault.exe")
-      | project DeviceId, ReportId, ChildTime = Timestamp, W3wpPid = InitiatingProcessId, ChildProcess = FileName, ChildCmd = ProcessCommandLine, AccountName, InitiatingProcessAccountSid, AccountSid, SHA1;
-  Compiles
-  | join kind=inner Children on DeviceId, W3wpPid
-  | where ChildTime between (CompileTime .. (CompileTime + 10s))
-  | extend AppPool = extract(@"-ap\s+""([^""]+)""", 1, AppPoolCmd)
-  | project Timestamp = ChildTime, ReportId, DeviceId, DeviceName, AccountName, AppPool, Compiler, ChildProcess, ChildCmd,
-      InitiatingProcessAccountSid, AccountSid, SHA1
+description: |
+  NemesIIS (CVE-2026-142748) on a web server: the IIS worker compiles injected VB.NET or C# (w3wp.exe
+  starting vbc.exe or csc.exe) and within 10 seconds starts an unexpected child process. Normal
+  first-request page compilation also starts the compiler, so the child process is what separates
+  exploitation from normal compilation. Runs on every host; set HostScopePrefix at the top of the
+  query to limit it to hosts whose names start with a prefix. Alert-only: raises an alert, takes no
+  automated action.
+status: "enabled"
+queryCondition:
+  queryText: |
+    // HostScopePrefix: leave empty to run on every host, or set a host-name prefix to limit the rule.
+    let HostScopePrefix = "";
+    let Compiles = DeviceProcessEvents
+        | where Timestamp > ago(1h)
+        | where DeviceName startswith HostScopePrefix
+        | where InitiatingProcessFileName =~ "w3wp.exe"
+        | where FileName in~ ("vbc.exe", "csc.exe")
+        | project DeviceId, DeviceName, CompileTime = Timestamp, W3wpPid = InitiatingProcessId, AppPoolCmd = InitiatingProcessCommandLine, Compiler = FileName;
+    let Children = DeviceProcessEvents
+        | where Timestamp > ago(1h)
+        | where InitiatingProcessFileName =~ "w3wp.exe"
+        | where FileName !in~ ("vbc.exe", "csc.exe", "cvtres.exe", "conhost.exe", "WerFault.exe")
+        | project DeviceId, ReportId, ChildTime = Timestamp, W3wpPid = InitiatingProcessId, ChildProcess = FileName, ChildCmd = ProcessCommandLine, AccountName, InitiatingProcessAccountSid, AccountSid, SHA1;
+    Compiles
+    | join kind=inner Children on DeviceId, W3wpPid
+    | where ChildTime between (CompileTime .. (CompileTime + 10s))
+    | extend AppPool = extract(@"-ap\s+""([^""]+)""", 1, AppPoolCmd)
+    | project Timestamp = ChildTime, ReportId, DeviceId, DeviceName, AccountName, AppPool, Compiler, ChildProcess, ChildCmd,
+        InitiatingProcessAccountSid, AccountSid, SHA1
+schedule:
+  frequency: PT1H
+detectionAction:
+  alertTemplate:
+    title: "[ARTEX] NemesIIS compile-then-spawn (CVE-2026-142748)"
+    description: |
+      NemesIIS (CVE-2026-142748) on a web server: the IIS worker compiles injected VB.NET or C# (w3wp.exe
+      starting vbc.exe or csc.exe) and within 10 seconds starts an unexpected child process. Normal
+      first-request page compilation also starts the compiler, so the child process is what separates
+      exploitation from normal compilation. Runs on every host; set HostScopePrefix at the top of the
+      query to limit it to hosts whose names start with a prefix. Alert-only: raises an alert, takes no
+      automated action.
+    severity: high
+    tactics:
+      - tactic: InitialAccess
+        techniques:
+          - technique: T1190
+      - tactic: Execution
+        techniques:
+          - technique: T1059
+    entityMappings:
+      hosts:
+        - deviceIdColumn: DeviceId
+          nameColumn: DeviceName
+      accounts:
+        - sidColumn: InitiatingProcessAccountSid
+        - sidColumn: AccountSid
+          nameColumn: AccountName
+      processes:
+        - commandLineColumn: ChildCmd
+    customDetails:
+      Account: AccountName
+      AppPool: AppPool
+      Compiler: Compiler
+      ChildProcess: ChildProcess
+      ChildCmd: ChildCmd

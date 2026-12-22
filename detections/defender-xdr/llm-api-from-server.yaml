@@ -1,0 +1,61 @@
+id: "llm-api-from-server"
+displayName: "[ARTEX] LLM API traffic from a server with no reason to call one"
+description: |
+  Outbound traffic to LLM APIs (OpenAI, Anthropic, DeepSeek, Moonshot, Gemini, OpenRouter and others,
+  or a self-hosted Ollama on port 11434) from a server with no reason to call one. It covers a
+  compromised server being used as an agent host, and an ARTEX console set up on one of your servers.
+  Runs on every host; set HostScopePrefix at the top of the query to limit it to hosts whose names
+  start with a prefix. Alert-only: raises an alert, takes no automated action.
+status: "enabled"
+queryCondition:
+  queryText: |
+    // HostScopePrefix: leave empty to run on every host, or set a host-name prefix to limit the rule.
+    let HostScopePrefix = "";
+    let LlmEndpoints = dynamic([
+        "api.openai.com", "api.anthropic.com", "api.deepseek.com", "api.moonshot.ai", "api.moonshot.cn",
+        "generativelanguage.googleapis.com", "openrouter.ai", "api.together.xyz", "api.groq.com",
+        "api.mistral.ai", "api.x.ai", "dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com",
+        "api.siliconflow.cn", "api.siliconflow.com", "api.fireworks.ai", "api.cohere.com",
+        "api.perplexity.ai", "open.bigmodel.cn", "openai.azure.com"
+        ]);
+    DeviceNetworkEvents
+    | where Timestamp > ago(1h)
+    | where DeviceName startswith HostScopePrefix
+    | where RemoteUrl has_any (LlmEndpoints) or RemotePort == 11434
+    | extend FromWebWorker = InitiatingProcessFileName =~ "w3wp.exe" or InitiatingProcessParentFileName =~ "w3wp.exe"
+    | project Timestamp, ReportId, DeviceId, DeviceName,
+        Endpoint = coalesce(RemoteUrl, strcat(RemoteIP, ":", RemotePort)), RemotePort,
+        InitiatingProcessFileName, InitiatingProcessCommandLine, FromWebWorker, InitiatingProcessAccountSid, InitiatingProcessSHA1
+schedule:
+  frequency: PT1H
+detectionAction:
+  alertTemplate:
+    title: "[ARTEX] LLM API traffic from a server with no reason to call one"
+    description: |
+      Outbound traffic to LLM APIs (OpenAI, Anthropic, DeepSeek, Moonshot, Gemini, OpenRouter and others,
+      or a self-hosted Ollama on port 11434) from a server with no reason to call one. It covers a
+      compromised server being used as an agent host, and an ARTEX console set up on one of your servers.
+      Runs on every host; set HostScopePrefix at the top of the query to limit it to hosts whose names
+      start with a prefix. Alert-only: raises an alert, takes no automated action.
+    severity: medium
+    tactics:
+      - tactic: CommandAndControl
+        techniques:
+          - technique: T1071
+            subTechniques:
+              - T1071.001
+    entityMappings:
+      hosts:
+        - deviceIdColumn: DeviceId
+          nameColumn: DeviceName
+      accounts:
+        - sidColumn: InitiatingProcessAccountSid
+      processes:
+        - commandLineColumn: InitiatingProcessCommandLine
+          sha1Column: InitiatingProcessSHA1
+    customDetails:
+      Endpoint: Endpoint
+      RemotePort: RemotePort
+      ParentProcess: InitiatingProcessFileName
+      ParentCommandLine: InitiatingProcessCommandLine
+      FromWebWorker: FromWebWorker

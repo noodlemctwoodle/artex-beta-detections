@@ -1,54 +1,32 @@
-key: web-app-sql-injection
-# Generic web-application rule: works on any nginx (Syslog) or IIS (W3CIISLog) site. Any
-# __PLACEHOLDERS__ are filled at deploy time by bicep/modules/sentinel/web-app-rules.bicep, so
-# no site paths live in this file. Alert-only. Beta: see detections/sentinel/web-app/README.md.
+id: "9b59335c-2c6d-5e20-8a3c-95f484a315c9"
 name: "[ARTEX] Web app: SQL injection probing in request parameters"
-kind: Scheduled
-version: 0.1.0
-severity: Medium
-description: |-
+description: |
   Three or more requests from one address carried SQL injection in a URL parameter (UNION SELECT, a
   tautology such as ' or 1=1, a time delay such as sleep() or WAITFOR DELAY, information_schema,
-  xp_cmdshell, error-based extractvalue or updatexml) and at least one was answered with 200 or 500.
-  A 500 matters: a query that breaks is often the first sign the parameter reaches the database.
-  Second-order injection, where the payload goes in through a form and runs later, never shows in
-  the URL; it needs the application's own logging. Alert-only.
-queryFrequency: PT15M
-queryPeriod: PT15M
-triggerOperator: gt
+  xp_cmdshell, error-based extractvalue or updatexml), and at least one was answered with 200 or 500.
+  A 500 matters because a broken query is often the first sign the parameter reaches the database.
+  Second-order injection, where the payload goes in through a form and runs later, never appears in
+  the URL and needs the application's own logging. Alert-only: raises an alert, takes no automated
+  action.
+severity: "Medium"
+requiredDataConnectors:
+  - connectorId: Syslog
+    dataTypes:
+      - Syslog
+  - connectorId: AzureMonitor
+    dataTypes:
+      - W3CIISLog
+queryFrequency: "PT15M"
+queryPeriod: "PT15M"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - InitialAccess
 relevantTechniques:
   - T1190
-customDetails:
-  Answered: Answered
-  Errors: Errors
-  Attempts: Attempts
-  Paths: PathList
-  Samples: SampleList
-  UserAgents: UserAgentList
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: SrcIp
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] SQL injection probing from {{SrcIp}} ({{Attempts}} requests)"
-  alertDescriptionFormat: "Probes against {{PathList}}. Samples: {{SampleList}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: true
-    lookbackDuration: PT5H
-    matchingMethod: AnyAlert
-query: |-
+query: |
+  // NginxAccessIdent: Syslog ProcessName of your nginx access log.
+  let NginxAccessIdent = "nginx_access";
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -59,7 +37,7 @@ query: |-
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
   let WebRequests = union isfuzzy=true
       (Syslog
-          | where ProcessName == "__NGINX_IDENT__"
+          | where ProcessName == NginxAccessIdent
           | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
           | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
           | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
@@ -86,3 +64,32 @@ query: |-
       SampleList = strcat_array(Samples, " | "), UserAgentList = strcat_array(UserAgents, " | ")
   | extend PathList = strcat_array(Paths, ", ")
   | project FirstSeen, LastSeen, SrcIp, Computer, Answered, Errors, Attempts, PathList, SampleList, HostList, UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] SQL injection probing from {{SrcIp}} ({{Attempts}} requests)'
+  alertDescriptionFormat: 'Probes against {{PathList}}. Samples: {{SampleList}}'
+customDetails:
+  Answered: Answered
+  Errors: Errors
+  Attempts: Attempts
+  Paths: PathList
+  Samples: SampleList
+  UserAgents: UserAgentList
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+version: "0.1.0"
+kind: "Scheduled"

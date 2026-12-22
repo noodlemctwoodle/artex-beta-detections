@@ -1,23 +1,24 @@
-key: azurehound-graph-sweep
+id: "bc4306ef-5d31-579b-bb3b-deb2b32f337c"
 name: "[ARTEX] AzureHound / Graph enumeration sweep"
-kind: Scheduled
-version: 1.0.0
-severity: Medium
-description: |-
-  One caller pulling a large, broad set of Microsoft Graph objects in a short window — the shape of
-  an AzureHound / BloodHound cloud collection or a GraphRunner sweep. Catches both the lazy case
-  (offensive tool User-Agent) and the evasive case (volume: one identity reading many distinct Graph
-  resources per hour). Tune the distinct-resource threshold to tenant size. Generic / cloud-wide.
-  Alert-only.
-  Source: ThreatDefence agentic-attack-detections (MIT) — https://github.com/ThreatDefence/agentic-attack-detections; Microsoft Security Experts "Hunting with Microsoft Graph Activity Logs".
-source: "ThreatDefence agentic-attack-detections (MIT) — https://github.com/ThreatDefence/agentic-attack-detections"
+description: |
+  One caller reading a large, broad set of Microsoft Graph objects in a short window, the pattern of
+  an AzureHound or BloodHound cloud collection or a GraphRunner sweep. It matches on an offensive
+  tool's user agent, or on volume when the user agent is disguised: one identity reading many distinct
+  Graph resources and resource types in an hour. Tune the distinct-resource threshold to the size of
+  your tenant, and allowlist known CSPM and security service principals. Alert-only: raises an alert,
+  takes no automated action.
+
+  Source: ThreatDefence agentic-attack-detections (MIT),
+  https://github.com/ThreatDefence/agentic-attack-detections; Microsoft Security Experts "Hunting with
+  Microsoft Graph Activity Logs".
+severity: "Medium"
 requiredDataConnectors:
   - connectorId: AzureActiveDirectory
     dataTypes:
       - MicrosoftGraphActivityLogs
-queryFrequency: PT1H
-queryPeriod: PT1H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - Discovery
@@ -25,29 +26,7 @@ relevantTechniques:
   - T1526
   - T1087.004
   - T1069.003
-customDetails:
-  Requests: Requests
-  DistinctResources: DistinctResources
-  DistinctTypes: DistinctTypes
-  ResourceTypes: ResourceTypes
-  UserAgents: UAs
-  KnownTool: KnownTool
-  FirstSeen: FirstSeen
-  LastSeen: LastSeen
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: Src
-  - entityType: Account
-    fieldMappings:
-      - identifier: AadUserId
-        columnName: Caller
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   MicrosoftGraphActivityLogs
   | where RequestMethod == "GET"
   | extend Ua = tolower(tostring(column_ifexists("UserAgent", "")))
@@ -63,3 +42,27 @@ query: |-
   // are monitoring automation. Allowlist known CSPM / security service principals by Caller.
   | where (DistinctResources >= 300 and DistinctTypes >= 10) or KnownTool
   | project TimeBin, Caller, Src, Requests, DistinctResources, DistinctTypes, ResourceTypes, UAs, KnownTool, FirstSeen, LastSeen
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: Src
+  - entityType: Account
+    fieldMappings:
+      - identifier: AadUserId
+        columnName: Caller
+customDetails:
+  Requests: Requests
+  DistinctResources: DistinctResources
+  DistinctTypes: DistinctTypes
+  ResourceTypes: ResourceTypes
+  UserAgents: UAs
+  KnownTool: KnownTool
+  FirstSeen: FirstSeen
+  LastSeen: LastSeen
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

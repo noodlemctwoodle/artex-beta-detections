@@ -1,6 +1,6 @@
 id: "8a9d9873-2214-584f-ac30-1fad46a07d2c"
 name: "[ARTEX] Failed requests mutated at machine speed, then a success"
-description: "FBI: \"higher speed decisions, rapid modifications of failed requests\". Same client, same path, many distinct query strings, mostly errors, a few seconds apart. FailedThenSucceeded = the agent found the variant that works. Limitation: POST bodies aren't in these logs, so body-only mutation is missed. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
+description: "One client sending many distinct query strings to the same path a few seconds apart, mostly getting errors. The FBI describes agents making rapid changes to failed requests. FailedThenSucceeded marks the cases where a variant worked. POST bodies are not in these logs, so changes made only in the body are missed. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 7d;
   let Window = 5m;

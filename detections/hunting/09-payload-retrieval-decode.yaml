@@ -1,6 +1,6 @@
 id: "564b5f33-5a7d-57ea-9b27-82f0197b8ce7"
 name: "[ARTEX] Payload retrieval and decoding from the IIS worker tree"
-description: "certutil -decode/-urlcache, curl, PowerShell download cradles, hidden encoded PowerShell, plus decimal-encoded IP URLs (Field Effect saw http://3024601841:5999/). Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Payload downloads and decoding in the IIS worker process tree: certutil -decode or -urlcache, curl, PowerShell download cradles, hidden encoded PowerShell, and URLs with a decimal-encoded IP address (Field Effect saw http://3024601841:5999/). Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   DeviceProcessEvents

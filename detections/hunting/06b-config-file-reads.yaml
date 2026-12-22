@@ -1,6 +1,6 @@
 id: "c6d26cf2-fda4-5c45-874b-3324f4bff832"
 name: "[ARTEX] Reads of web.config and machine.config"
-description: "From Microsoft's machine-key guidance (Feb 2025). Needs \"Audit object access\" plus a Read SACL on each config file, which is noisy: w3wp and WAS read config all the time, so they're excluded. What's left (cmd, PowerShell, findstr, type, backup tools, unknown binaries) is what to look at. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
+description: "Reads of web.config and machine.config by anything other than w3wp and WAS, based on Microsoft's machine-key guidance from February 2025. Needs Audit Object Access and a Read SACL on each config file. That auditing is noisy, because w3wp and WAS read config constantly, so both are excluded. What remains (cmd, PowerShell, findstr, type, backup tools, unknown binaries) is what to review. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 7d;
   let ExpectedReaders = dynamic(["w3wp.exe", "svchost.exe", "inetinfo.exe", "WmiPrvSE.exe", "MsMpEng.exe", "TiWorker.exe", "msdeploy.exe"]);

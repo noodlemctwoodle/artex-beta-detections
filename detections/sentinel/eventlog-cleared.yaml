@@ -1,25 +1,28 @@
-key: eventlog-cleared
+id: "80deb7d7-3cad-50dc-94f0-a0d20b9db8ff"
 name: "[ARTEX] Security event log cleared"
-kind: Scheduled
-version: 1.0.0
-severity: Medium
-description: |-
-  The Windows Security event log was cleared (41102 / EventID 1102) — a classic anti-forensic step
-  after hands-on activity. Rare and high-signal on servers. Generic. Alert-only.
+description: |
+  The Windows Security event log was cleared (event 1102), usually to remove evidence after hands-on
+  activity. This is rare on servers. Alert-only: raises an alert, takes no automated action.
+severity: "Medium"
 requiredDataConnectors:
   - connectorId: SecurityEvents
     dataTypes:
       - SecurityEvent
-queryFrequency: PT1H
-queryPeriod: PT1H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - DefenseEvasion
 relevantTechniques:
   - T1070.001
-customDetails:
-  Activity: Activity
+query: |
+  SecurityEvent
+  | where EventID == 1102
+  | extend _ed = tostring(column_ifexists("EventData", ""))
+  | extend Account = tostring(column_ifexists("SubjectUserName", ""))
+  | extend Account = iif(isempty(Account), extract(@'SubjectUserName">([^<]+)', 1, _ed), Account)
+  | project TimeGenerated, Computer, Account, Activity = "Security event log cleared"
 entityMappings:
   - entityType: Host
     fieldMappings:
@@ -29,14 +32,11 @@ entityMappings:
     fieldMappings:
       - identifier: Name
         columnName: Account
+customDetails:
+  Activity: Activity
 incidentConfiguration:
   createIncident: true
   groupingConfiguration:
     enabled: false
-query: |-
-  SecurityEvent
-  | where EventID == 1102
-  | extend _ed = tostring(column_ifexists("EventData", ""))
-  | extend Account = tostring(column_ifexists("SubjectUserName", ""))
-  | extend Account = iif(isempty(Account), extract(@'SubjectUserName">([^<]+)', 1, _ed), Account)
-  | project TimeGenerated, Computer, Account, Activity = "Security event log cleared"
+version: "1.0.0"
+kind: "Scheduled"

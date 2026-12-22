@@ -1,6 +1,6 @@
 id: "4dd1f1d4-54d7-50c6-9bd4-3896e468c304"
 name: "[ARTEX] Network IOCs (retro hunt, will age)"
-description: "Sources: eSentire, Field Effect, Binary Defense, Sophos; \"Hounded\" (a rebranded ARTEX) infrastructure from Microsoft's 1 Dec post via secondary reporting. Check the vendor posts for updates before relying on this list. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Network indicators from eSentire, Field Effect, Binary Defense and Sophos, plus infrastructure for \"Hounded\" (a rebranded ARTEX) from Microsoft's 1 December post, via secondary reporting. Indicators like these age quickly, so check the vendor posts for updates before relying on the list. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 30d;
   let IocIPs = dynamic([

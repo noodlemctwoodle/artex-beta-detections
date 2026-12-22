@@ -1,44 +1,25 @@
-key: pass-the-hash
+id: "7deca4bd-68c2-571b-96b5-924b4a35d9cc"
 name: "[ARTEX] Pass-the-hash / overpass-the-hash logon"
-kind: Scheduled
-version: 1.0.0
-severity: High
-description: |-
-  A 4624 logon of type 9 (NewCredentials) with logon process "seclogo" and the Negotiate package —
-  the signature Mimikatz sekurlsa::pth leaves when running a process with an injected NTLM hash
-  (pass-the-hash / overpass-the-hash). Low false-positive. Generic. Alert-only.
+description: |
+  A 4624 logon of type 9 (NewCredentials) with logon process seclogo and the Negotiate package.
+  Mimikatz sekurlsa::pth leaves this when it starts a process with an injected NTLM hash
+  (pass-the-hash or overpass-the-hash). False positives are rare. Alert-only: raises an alert, takes
+  no automated action.
+severity: "High"
 requiredDataConnectors:
   - connectorId: SecurityEvents
     dataTypes:
       - SecurityEvent
-queryFrequency: PT1H
-queryPeriod: PT1H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - LateralMovement
   - CredentialAccess
 relevantTechniques:
   - T1550.002
-customDetails:
-  LogonType: LogonType
-  LogonProcessName: LogonProcessName
-  AuthPkg: AuthPkg
-  ProcessName: ProcessName
-entityMappings:
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-  - entityType: Account
-    fieldMappings:
-      - identifier: Name
-        columnName: Account
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   SecurityEvent
   | where EventID == 4624
   | extend LogonType = toint(column_ifexists("LogonType", int(null)))
@@ -51,3 +32,23 @@ query: |-
   | where isnotempty(Account) and Account !endswith "$"
   | project TimeGenerated, Computer, Account, LogonType, LogonProcessName, AuthPkg,
             ProcessName = tostring(column_ifexists("ProcessName", ""))
+entityMappings:
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: Account
+customDetails:
+  LogonType: LogonType
+  LogonProcessName: LogonProcessName
+  AuthPkg: AuthPkg
+  ProcessName: ProcessName
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

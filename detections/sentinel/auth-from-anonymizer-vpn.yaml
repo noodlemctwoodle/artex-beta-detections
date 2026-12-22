@@ -1,22 +1,21 @@
-key: auth-from-anonymizer-vpn
+id: "d6ec7ff8-7f37-55b6-b222-ae27563a80cb"
 name: "[ARTEX] Authentication from a VPN / anonymizer / hosting IP"
-kind: Scheduled
-version: 1.0.0
-severity: Medium
-description: |-
-  Entra sign-ins flagged by Identity Protection as coming from an anonymized IP (VPN / Tor / proxy)
-  — the shape of ARTEX operating from VPN egress (e.g. its ProtonVPN exit). On its own this is a
-  medium signal; it is strongest correlated with a spray/brute or enumeration from the same IP in
-  the same window. Uses the built-in anonymizer risk so it needs no IP list; an optional VPN/hosting
-  range watchlist (seed ProtonVPN + hosting ASNs) can extend it. Generic / cloud-wide. Alert-only.
+description: |
+  Entra sign-ins that Identity Protection flags as coming from an anonymised address (VPN, Tor or
+  proxy), which is how ARTEX looks when it runs through a commercial VPN. On its own this is a
+  medium-strength signal. It is strongest alongside a spray, brute force or enumeration alert from the
+  same address in the same window. It uses the built-in anonymiser risk, so it needs no IP list; a
+  watchlist of VPN and hosting ranges can extend it. Alert-only: raises an alert, takes no automated
+  action.
+severity: "Medium"
 requiredDataConnectors:
   - connectorId: AzureActiveDirectory
     dataTypes:
       - SigninLogs
       - AADNonInteractiveUserSignInLogs
-queryFrequency: PT1H
-queryPeriod: PT1H
-triggerOperator: gt
+queryFrequency: "PT1H"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - InitialAccess
@@ -26,30 +25,7 @@ relevantTechniques:
   - T1078.004
   - T1090.002
   - T1090.003
-customDetails:
-  DistinctUsers: DistinctUsers
-  Attempts: Attempts
-  Signal: Signal
-  Asns: Asns
-  Users: Users
-  Apps: Apps
-  Results: Results
-  FirstSeen: FirstSeen
-  LastSeen: LastSeen
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: IPAddress
-  - entityType: Account
-    fieldMappings:
-      - identifier: FullName
-        columnName: TopUser
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: false
-query: |-
+query: |
   // VPN / hosting ASNs seen fronting VPN egress (M247, Proton, Datacamp, NordVPN/Tefincom, ...).
   // This is a seed to tune per tenant — the production-grade form is a Sentinel watchlist of
   // VPN/hosting CIDRs. The anonymizer-risk path below needs no list and works wherever Entra ID
@@ -71,3 +47,28 @@ query: |-
               TopUser = take_any(User), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated)
       by IPAddress, TimeBin = bin(TimeGenerated, 1h)
   | project TimeBin, IPAddress, TopUser, DistinctUsers, Attempts, Signal, Asns, Users, Apps, Results, FirstSeen, LastSeen
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: IPAddress
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: TopUser
+customDetails:
+  DistinctUsers: DistinctUsers
+  Attempts: Attempts
+  Signal: Signal
+  Asns: Asns
+  Users: Users
+  Apps: Apps
+  Results: Results
+  FirstSeen: FirstSeen
+  LastSeen: LastSeen
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: false
+version: "1.0.0"
+kind: "Scheduled"

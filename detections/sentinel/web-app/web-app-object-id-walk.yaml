@@ -1,21 +1,23 @@
-key: web-app-object-id-walk
-# Generic web-application rule: works on any nginx (Syslog) or IIS (W3CIISLog) site. Any
-# __PLACEHOLDERS__ are filled at deploy time by bicep/modules/sentinel/web-app-rules.bicep, so
-# no site paths live in this file. Alert-only. Beta: see detections/sentinel/web-app/README.md.
+id: "9aeb7274-892c-5705-9c9f-31700411b2d0"
 name: "[ARTEX] Web app: one client walking through record IDs"
-kind: Scheduled
-version: 0.1.0
-severity: Medium
-description: |-
+description: |
   One address requested 20 or more different record IDs on the same kind of page in an hour, and at
-  least ten came back 200. People open the records they were linked to; agents increment the number
-  to see what else the application will hand over, which is how insecure direct object references
-  (another customer's ticket, order or invoice) get found. Set objectPathRegex to the record paths,
-  with the ID in the first capture group; it is matched against the path and query together. Alert-
-  only.
-queryFrequency: PT15M
-queryPeriod: PT1H
-triggerOperator: gt
+  least ten came back 200. Agents increment the ID to see what else the application will return, which
+  is how insecure direct object references (another customer's ticket, order or invoice) are found.
+  Set ObjectPath at the top of the query to the record paths, with the ID in the first capture group;
+  it is matched against the path and query together. Alert-only: raises an alert, takes no automated
+  action.
+severity: "Medium"
+requiredDataConnectors:
+  - connectorId: Syslog
+    dataTypes:
+      - Syslog
+  - connectorId: AzureMonitor
+    dataTypes:
+      - W3CIISLog
+queryFrequency: "PT15M"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - Collection
@@ -23,33 +25,9 @@ tactics:
 relevantTechniques:
   - T1213
   - T1087
-customDetails:
-  DistinctIds: DistinctIds
-  AnsweredIds: AnsweredIds
-  IdRange: IdRange
-  Route: Route
-  UserAgents: UserAgentList
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: SrcIp
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] Record IDs walked from {{SrcIp}} ({{AnsweredIds}} answered)"
-  alertDescriptionFormat: "{{DistinctIds}} IDs on {{Route}}, range {{IdRange}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: true
-    lookbackDuration: PT5H
-    matchingMethod: AnyAlert
-query: |-
+query: |
+  // NginxAccessIdent: Syslog ProcessName of your nginx access log.
+  let NginxAccessIdent = "nginx_access";
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -60,7 +38,7 @@ query: |-
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
   let WebRequests = union isfuzzy=true
       (Syslog
-          | where ProcessName == "__NGINX_IDENT__"
+          | where ProcessName == NginxAccessIdent
           | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
           | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
           | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
@@ -73,7 +51,8 @@ query: |-
               Query = iff(csUriQuery == "-", "", csUriQuery), Status = toint(scStatus),
               UserAgent = replace_string(csUserAgent, "+", " "))
       | where isnotempty(SrcIp) and SrcIp !in ("127.0.0.1", "::1");
-  let ObjectPath = @"__OBJECT_PATH_REGEX__";
+  // ObjectPath: Record paths, with the record ID in the first capture group. Matched against path?query.
+  let ObjectPath = @"(?i)^/(orders|tickets|invoices)/(\d+)";
   WebRequests
   | extend Target = iff(isempty(Query), Path, strcat(Path, "?", Query))
   | extend Id = extract(ObjectPath, 1, Target)
@@ -87,3 +66,31 @@ query: |-
   | extend Computer = tostring(Hosts[0]), HostList = strcat_array(Hosts, ", "),
       SampleList = strcat_array(Samples, " | "), UserAgentList = strcat_array(UserAgents, " | ")
   | project FirstSeen, LastSeen, SrcIp, Computer, Route, DistinctIds, AnsweredIds, IdRange, SampleList, HostList, UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] Record IDs walked from {{SrcIp}} ({{AnsweredIds}} answered)'
+  alertDescriptionFormat: '{{DistinctIds}} IDs on {{Route}}, range {{IdRange}}'
+customDetails:
+  DistinctIds: DistinctIds
+  AnsweredIds: AnsweredIds
+  IdRange: IdRange
+  Route: Route
+  UserAgents: UserAgentList
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+version: "0.1.0"
+kind: "Scheduled"

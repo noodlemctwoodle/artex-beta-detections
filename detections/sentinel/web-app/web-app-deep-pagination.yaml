@@ -1,52 +1,31 @@
-key: web-app-deep-pagination
-# Generic web-application rule: works on any nginx (Syslog) or IIS (W3CIISLog) site. Any
-# __PLACEHOLDERS__ are filled at deploy time by bicep/modules/sentinel/web-app-rules.bicep, so
-# no site paths live in this file. Alert-only. Beta: see detections/sentinel/web-app/README.md.
+id: "ad2303f4-3697-5d48-8b51-96b8655fd264"
 name: "[ARTEX] Web app: one client paging deep into a list"
-kind: Scheduled
-version: 0.1.0
-severity: Low
-description: |-
-  One address asked for 30 or more different pages of the same list in an hour. A person gives up
-  after a few pages; an agent told to be thorough keeps going, and an endless list (real or a
-  deliberate tarpit) will hold it there for as long as its budget lasts. Low severity on its own,
-  but a strong sign that the client is automated. pageParamRegex sets which query parameter holds
-  the page number or offset. Alert-only.
-queryFrequency: PT15M
-queryPeriod: PT1H
-triggerOperator: gt
+description: |
+  One address requested 30 or more different pages of the same list in an hour. Most people stop after
+  a few pages. An agent told to be thorough keeps going, and an endless list, real or a deliberate
+  tarpit, holds it for as long as its budget lasts. Low severity on its own, but a strong sign of an
+  automated client. Set PageParam at the top of the query to the parameter that holds the page number
+  or offset. Alert-only: raises an alert, takes no automated action.
+severity: "Low"
+requiredDataConnectors:
+  - connectorId: Syslog
+    dataTypes:
+      - Syslog
+  - connectorId: AzureMonitor
+    dataTypes:
+      - W3CIISLog
+queryFrequency: "PT15M"
+queryPeriod: "PT1H"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - Collection
   - Discovery
 relevantTechniques:
   - T1213
-customDetails:
-  DistinctPages: DistinctPages
-  DeepestPage: DeepestPage
-  Path: Path
-  UserAgents: UserAgentList
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: SrcIp
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] Deep paging by {{SrcIp}} ({{DistinctPages}} pages)"
-  alertDescriptionFormat: "Pages up to {{DeepestPage}} on {{Path}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: true
-    lookbackDuration: PT5H
-    matchingMethod: AnyAlert
-query: |-
+query: |
+  // NginxAccessIdent: Syslog ProcessName of your nginx access log.
+  let NginxAccessIdent = "nginx_access";
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -57,7 +36,7 @@ query: |-
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
   let WebRequests = union isfuzzy=true
       (Syslog
-          | where ProcessName == "__NGINX_IDENT__"
+          | where ProcessName == NginxAccessIdent
           | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
           | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
           | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
@@ -70,7 +49,8 @@ query: |-
               Query = iff(csUriQuery == "-", "", csUriQuery), Status = toint(scStatus),
               UserAgent = replace_string(csUserAgent, "+", " "))
       | where isnotempty(SrcIp) and SrcIp !in ("127.0.0.1", "::1");
-  let PageParam = @"__PAGE_PARAM_REGEX__";
+  // PageParam: The page or offset query parameter, with the number in the first capture group.
+  let PageParam = @"(?i)[?&](?:page|pg|p|offset|start|skip|from)=(\d+)";
   WebRequests
   | where isnotempty(Query)
   | extend Page = tolong(extract(PageParam, 1, strcat("?", Query)))
@@ -82,3 +62,30 @@ query: |-
   | extend Computer = tostring(Hosts[0]), HostList = strcat_array(Hosts, ", "),
       SampleList = strcat_array(Samples, " | "), UserAgentList = strcat_array(UserAgents, " | ")
   | project FirstSeen, LastSeen, SrcIp, Computer, Path, DistinctPages, DeepestPage, SampleList, HostList, UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] Deep paging by {{SrcIp}} ({{DistinctPages}} pages)'
+  alertDescriptionFormat: Pages up to {{DeepestPage}} on {{Path}}
+customDetails:
+  DistinctPages: DistinctPages
+  DeepestPage: DeepestPage
+  Path: Path
+  UserAgents: UserAgentList
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+version: "0.1.0"
+kind: "Scheduled"

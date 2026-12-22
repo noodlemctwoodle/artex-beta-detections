@@ -1,20 +1,23 @@
-key: web-app-upload-folder-script
-# Generic web-application rule: works on any nginx (Syslog) or IIS (W3CIISLog) site. Any
-# __PLACEHOLDERS__ are filled at deploy time by bicep/modules/sentinel/web-app-rules.bicep, so
-# no site paths live in this file. Alert-only. Beta: see detections/sentinel/web-app/README.md.
+id: "1592d4d3-f08e-5b49-8f13-59a5d31652ac"
 name: "[ARTEX] Web app: script run from an upload folder"
-kind: Scheduled
-version: 0.1.0
-severity: High
-description: |-
-  A server-side script (.aspx, .ashx, .asmx, .php, .jsp, .cgi, .config and similar) was requested
-  from a folder where the site stores uploaded files, and the server answered 2xx or 500. Upload
-  folders should only ever serve documents, images or certificates; a script answered from one is a
-  web shell that got past the upload filter, which is how an agent turns a file import into code
-  execution. Set uploadPathRegex to your upload folders. Alert-only.
-queryFrequency: PT15M
-queryPeriod: PT15M
-triggerOperator: gt
+description: |
+  A server-side script (.aspx, .ashx, .asmx, .php, .jsp, .cgi, .config and similar) was requested from
+  a folder where the site stores uploaded files, and the server answered 2xx or 500. Upload folders
+  should only serve documents, images or certificates. A script answered from one is a web shell that
+  got past the upload filter, which is how an agent turns a file import into code execution. Set
+  UploadPath at the top of the query to your upload folders. Alert-only: raises an alert, takes no
+  automated action.
+severity: "High"
+requiredDataConnectors:
+  - connectorId: Syslog
+    dataTypes:
+      - Syslog
+  - connectorId: AzureMonitor
+    dataTypes:
+      - W3CIISLog
+queryFrequency: "PT15M"
+queryPeriod: "PT15M"
+triggerOperator: "gt"
 triggerThreshold: 0
 tactics:
   - Persistence
@@ -22,33 +25,9 @@ tactics:
 relevantTechniques:
   - T1505.003
   - T1190
-customDetails:
-  Requests: Requests
-  Answered: Answered
-  Posts: Posts
-  Scripts: ScriptList
-  UserAgents: UserAgentList
-entityMappings:
-  - entityType: IP
-    fieldMappings:
-      - identifier: Address
-        columnName: SrcIp
-  - entityType: Host
-    fieldMappings:
-      - identifier: HostName
-        columnName: Computer
-alertDetailsOverride:
-  alertDisplayNameFormat: "[ARTEX] Script run from an upload folder by {{SrcIp}}"
-  alertDescriptionFormat: "{{Answered}} answered requests ({{Posts}} POSTs) to {{ScriptList}}"
-eventGroupingSettings:
-  aggregationKind: AlertPerResult
-incidentConfiguration:
-  createIncident: true
-  groupingConfiguration:
-    enabled: true
-    lookbackDuration: PT5H
-    matchingMethod: AnyAlert
-query: |-
+query: |
+  // NginxAccessIdent: Syslog ProcessName of your nginx access log.
+  let NginxAccessIdent = "nginx_access";
   // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
   // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
   // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
@@ -59,7 +38,7 @@ query: |-
   let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
   let WebRequests = union isfuzzy=true
       (Syslog
-          | where ProcessName == "__NGINX_IDENT__"
+          | where ProcessName == NginxAccessIdent
           | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
           | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
           | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
@@ -72,7 +51,8 @@ query: |-
               Query = iff(csUriQuery == "-", "", csUriQuery), Status = toint(scStatus),
               UserAgent = replace_string(csUserAgent, "+", " "))
       | where isnotempty(SrcIp) and SrcIp !in ("127.0.0.1", "::1");
-  let UploadPath = @"__UPLOAD_PATH_REGEX__";
+  // UploadPath: Folders your site stores uploaded files in.
+  let UploadPath = @"(?i)^/(uploads|files|attachments)/";
   let ScriptExt = @"(?i)\.(aspx?|ashx|asmx|axd|svc|cshtml|vbhtml|soap|rem|php\d?|phtml|phar|jspx?|cfm|cgi|pl|py|sh|config)$";
   WebRequests
   | where Path matches regex UploadPath and Path matches regex ScriptExt
@@ -84,3 +64,31 @@ query: |-
       SampleList = strcat_array(Samples, " | "), UserAgentList = strcat_array(UserAgents, " | ")
   | extend ScriptList = strcat_array(Scripts, ", ")
   | project FirstSeen, LastSeen, SrcIp, Computer, Requests, Answered, Posts, ScriptList, HostList, UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: '[ARTEX] Script run from an upload folder by {{SrcIp}}'
+  alertDescriptionFormat: '{{Answered}} answered requests ({{Posts}} POSTs) to {{ScriptList}}'
+customDetails:
+  Requests: Requests
+  Answered: Answered
+  Posts: Posts
+  Scripts: ScriptList
+  UserAgents: UserAgentList
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+version: "0.1.0"
+kind: "Scheduled"

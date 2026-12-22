@@ -1,6 +1,6 @@
 id: "f630ed09-6ac7-5ffe-bae7-d5b1a251f38b"
 name: "[ARTEX] App_Web_*.dll loaded by w3wp, then a child process within 10 seconds"
-description: "Microsoft's variant of 4a: the compiled page assembly (e.g. App_Web_default.aspx.*.dll) loads into w3wp, then the injected code runs a command. Catches cases where the compiler event is missed. Legitimate first-request compilation also loads App_Web_*. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Microsoft's version of the compile-then-spawn query. A compiled page assembly (for example App_Web_default.aspx.*.dll) loads into w3wp, then the injected code runs a command within 10 seconds. It catches cases where the compiler event is missed. Normal first-request compilation also loads App_Web_* assemblies. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 7d;
   let Loads = DeviceImageLoadEvents

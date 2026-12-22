@@ -1,6 +1,6 @@
 id: "06cd10e6-0218-5fe2-8b28-9068f5b28be9"
 name: "[ARTEX] CVE-2026-105519: Microsoft's WAF signature run against web logs"
-description: "Microsoft's custom rule matches the URL-decoded, lowercased request URI against ^[^?]*[/\\\\][(][a-z][(][^?]*[/\\\\][.][.][?] i.e. a cookieless \"(x(\" segment in the path and a \"/..\" right before the query. IIS logs the path and query separately and drops an empty \"?\", so the URI is rebuilt and the trailing \"?\" is relaxed to \"? or end of path\". Microsoft's example shape: GET /app/(X(A))/secret/h.ashx/... Anonymous 2xx hits are the ones to chase. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
+description: "Microsoft's custom rule matches the URL-decoded, lowercased request URI against ^[^?]*[/\\\\][(][a-z][(][^?]*[/\\\\][.][.][?], which matches a cookieless \"(x(\" segment in the path and a \"/..\" right before the query. IIS logs the path and query separately and drops an empty \"?\", so the query rebuilds the URI and accepts the end of the path in place of the trailing \"?\". Microsoft's example is GET /app/(X(A))/secret/h.ashx/... Anonymous 2xx hits are the ones to chase. Runs in Microsoft Sentinel or Log Analytics. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let Signature = @"^[^?]*[/\\][(][a-z][(][^?]*[/\\][.][.]([?]|$)";

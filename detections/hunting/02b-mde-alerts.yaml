@@ -1,6 +1,6 @@
 id: "1c387fb0-1e71-5d15-9961-d2bec9922d83"
 name: "[ARTEX] Defender for Endpoint alerts Microsoft lists for this activity"
-description: "\"Publicly disclosed ASP.NET machine key\" is informational: the server uses a key that is in a public list. Treat it as a rotate-now finding, not proof of attack. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "Defender for Endpoint alerts that Microsoft lists for IIS, Exchange and SharePoint web shell and NemesIIS activity, joined to the devices they fired on. \"Publicly disclosed ASP.NET machine key\" is informational and means the server uses a key from a public list. Treat it as a key to rotate now rather than proof of attack. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let AlertTitles = dynamic([

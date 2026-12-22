@@ -1,6 +1,6 @@
 id: "724080a7-25d7-55f4-9029-ed02d6151792"
 name: "[ARTEX] Cloud identity probing from IIS hosts"
-description: "Azure IMDS / GCP metadata (169.254.169.254) and the Azure Arc local identity endpoint (localhost:40342). Microsoft and eSentire both saw this after exploitation. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+description: "IIS hosts contacting Azure IMDS or GCP metadata (169.254.169.254) or the Azure Arc local identity endpoint (localhost:40342). Microsoft and eSentire both saw this after exploitation. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
 query: |
   let Lookback = 14d;
   let IISServers = DeviceProcessEvents
