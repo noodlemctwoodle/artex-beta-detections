@@ -1,0 +1,23 @@
+id: "71020203-772b-503b-b0bb-0c7f3f2b3e98"
+name: "[ARTEX] Ransomware follow-on (Mallox / .rox) seen on NemesIIS victims"
+description: "Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+query: |
+  let Lookback = 14d;
+  DeviceFileEvents
+  | where Timestamp > ago(Lookback)
+  | where ActionType in ("FileCreated", "FileRenamed")
+  | where FileName endswith ".rox"
+      or FileName =~ "RECOVERY INFORMATION.txt"
+      or FolderPath matches regex @"(?i)^c:\\windows\\system32\\svchost\.[a-z0-9]{5}$"
+  | summarize
+      FirstSeen = min(Timestamp)
+      , LastSeen = max(Timestamp)
+      , Files = count()
+      , Samples = make_set(FolderPath, 10)
+      , Processes = make_set(InitiatingProcessFileName)
+      by DeviceName
+  | order by Files desc
+tactics:
+  - Impact
+techniques:
+  - T1486

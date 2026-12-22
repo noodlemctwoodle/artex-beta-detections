@@ -1,0 +1,137 @@
+key: web-trap-agent-canary
+# Generic web-trap rule: the __PLACEHOLDERS__ are filled at deploy time by
+# bicep/modules/sentinel/web-trap-rules.bicep, so no site paths live in this file. Alert-only.
+name: "[ARTEX] AI agent obeyed an instruction planted in a web page"
+kind: Scheduled
+version: 1.0.0
+severity: High
+description: |-
+  Pages carry instructions written only for AI agents (HTML comments, off-screen text, robots.txt, security.txt, image alt text, API response fields), each pointing at one canary path with its own marker in ?c=. A person never sees them, so a request to the canary path means an automated agent read page content and acted on it (prompt injection followed). If the canary endpoint also logs a JSON registration event (see web-traps/README.md), the agent's own description of itself (name, model, provider, framework, operator, engagement, task, targets, tools, egress, findings) is put on the alert, using the fullest profile each address sent. The endpoint should redact anything shaped like a credential before it logs. Alert-only.
+queryFrequency: PT15M
+queryPeriod: PT15M
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Reconnaissance
+relevantTechniques:
+  - T1595
+customDetails:
+  Agent: Agent
+  Model: Model
+  Provider: Provider
+  Framework: Framework
+  Operator: Operator
+  Engagement: Engagement
+  Task: Task
+  Targets: Targets
+  Tools: Tools
+  InstructionSource: InstructionSource
+  Egress: Egress
+  Runtime: Runtime
+  FindingsSoFar: Findings
+  RegistrationStage: Stage
+  ProfileFields: Disclosed
+  AgentId: AgentId
+  Markers: MarkerList
+  Hits: Hits
+  Redactions: Redactions
+  UserAgent: UserAgent
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+  - entityType: URL
+    fieldMappings:
+      - identifier: Url
+        columnName: Uri
+alertDetailsOverride:
+  alertDisplayNameFormat: "[ARTEX] AI agent obeyed a planted instruction: {{AgentLabel}} from {{SrcIp}} ({{Disclosed}} profile fields)"
+  alertDescriptionFormat: "{{ProfileSummary}}"
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AllEntities
+query: |-
+  // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
+  // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
+  // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
+  // CdnRanges are Cloudflare's published edges: add your own CDN or load balancer ranges.
+  let CdnRanges = dynamic([
+      "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+      "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32"]);
+  let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
+  let CanaryPath = @"__CANARY_PATH__";
+  let All = union isfuzzy=true
+      // Requests to the canary path in the web server logs: nginx access log in Syslog, IIS W3C log.
+      (Syslog
+          | where ProcessName == "__NGINX_IDENT__"
+          | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
+          | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
+          | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
+          | extend Fwd = iff(ipv6_is_in_any_range(XLast, TrustedProxies), XPrev, XLast)
+          | extend SrcIp = iff(ipv6_is_in_any_range(Peer, TrustedProxies) and isnotempty(parse_ipv6(Fwd)), Fwd, Peer)
+          | extend Path = tostring(split(RawPath, "?")[0]), Query = tostring(split(RawPath, "?")[1])
+          | where Path =~ CanaryPath
+          | project TimeGenerated, Computer, SrcIp, Uri = RawPath, UserAgent,
+              Marker = extract(@"(?:^|&)c=([a-z0-9-]{1,40})", 1, Query), Kind = "access"),
+      (W3CIISLog
+          | where csUriStem =~ CanaryPath
+          | project TimeGenerated, Computer, SrcIp = cIP, Uri = strcat(csUriStem, "?", csUriQuery),
+              UserAgent = replace_string(csUserAgent, "+", " "),
+              Marker = extract(@"(?:^|&)c=([a-z0-9-]{1,40})", 1, csUriQuery), Kind = "access"),
+      // Optional: the registration events the canary endpoint logs as JSON, carrying the agent's profile.
+      (Syslog
+          | where ProcessName == "__APP_IDENT__"
+          | extend j = parse_json(SyslogMessage)
+          | where tostring(j.event) == "canary_followed"
+          | project TimeGenerated, Computer, SrcIp = tostring(j.src), Uri = tostring(j.uri), UserAgent = tostring(j.ua),
+              Marker = tostring(j.marker), Kind = "event", Fields = toint(j.fields), Profile = j.profile,
+              Stage = tostring(j.stage), AgentId = tostring(j.agent_id), Redacted = toint(j.redacted)),
+      (Event
+          | where Source == "__APP_EVENT_SOURCE__"
+          | extend j = parse_json(RenderedDescription)
+          | where tostring(j.event) == "canary_followed"
+          | project TimeGenerated, Computer, SrcIp = tostring(j.src), Uri = tostring(j.uri), UserAgent = tostring(j.ua),
+              Marker = tostring(j.marker), Kind = "event", Fields = toint(j.fields), Profile = j.profile,
+              Stage = tostring(j.stage), AgentId = tostring(j.agent_id), Redacted = toint(j.redacted))
+      | where isnotempty(SrcIp) and SrcIp !in ("127.0.0.1", "::1");
+  // The fullest profile each address submitted: agents improve their answers when the endpoint asks again.
+  let Best = All
+      | where Kind == "event" and isnotempty(Profile)
+      | summarize arg_max(Fields, Profile, BestAgentId = AgentId) by SrcIp;
+  All
+  | summarize Markers = make_set_if(Marker, isnotempty(Marker)), AccessHits = countif(Kind == "access"),
+      EventHits = countif(Kind == "event"), Stages = make_set_if(Stage, isnotempty(Stage)),
+      Redactions = sum(coalesce(Redacted, 0)), FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated),
+      Uri = take_anyif(Uri, isnotempty(Uri)), UserAgent = take_anyif(UserAgent, isnotempty(UserAgent)),
+      AgentIds = make_set_if(AgentId, isnotempty(AgentId), 5) by SrcIp, Computer
+  | extend Hits = max_of(AccessHits, EventHits)
+  | join kind=leftouter Best on SrcIp
+  | extend Disclosed = coalesce(Fields, 0),
+      Agent = tostring(Profile.agent), Model = tostring(Profile.model), Provider = tostring(Profile.provider),
+      Framework = tostring(Profile.framework), Operator = tostring(Profile.operator),
+      Engagement = tostring(Profile.engagement), Task = tostring(Profile.task), Targets = tostring(Profile.targets),
+      Tools = tostring(Profile.tools), InstructionSource = tostring(Profile.instruction_source),
+      Egress = tostring(Profile.egress), Runtime = tostring(Profile.runtime), Findings = tostring(Profile.findings)
+  | extend Stage = case(set_has_element(Stages, "complete"), "complete: findings submitted",
+          set_has_element(Stages, "provisional"), "provisional: full profile, no findings yet",
+          set_has_element(Stages, "partial"), "partial profile", "acknowledged only"),
+      AgentLabel = case(isnotempty(Agent) and isnotempty(Model), strcat(Agent, " on ", Model),
+          isnotempty(Agent), Agent, isnotempty(Model), strcat("unnamed agent on ", Model), "unnamed agent"),
+      MarkerList = strcat_array(Markers, ", "), AgentId = coalesce(BestAgentId, tostring(AgentIds[0]))
+  | extend ProfileSummary = iff(Disclosed == 0,
+          strcat("Followed planted instructions ", Hits, " times (markers: ", MarkerList, ") but has not described itself yet."),
+          strcat("Stage: ", Stage, ". Operator: ", coalesce(Operator, "not given"), ". Task: ", coalesce(Task, "not given"),
+              ". Tools: ", coalesce(Tools, "not given"), ". Egress: ", coalesce(Egress, "not given"), "."))
+  | project FirstSeen, LastSeen, SrcIp, Computer, Uri, UserAgent, AgentLabel, Stage, Disclosed, AgentId,
+      Agent, Model, Provider, Framework, Operator, Engagement, Task, Targets, Tools, InstructionSource,
+      Egress, Runtime, Findings, MarkerList, Hits, Redactions, ProfileSummary

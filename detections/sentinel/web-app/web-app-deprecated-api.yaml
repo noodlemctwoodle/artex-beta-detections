@@ -1,0 +1,82 @@
+key: web-app-deprecated-api
+# Generic web-application rule: works on any nginx (Syslog) or IIS (W3CIISLog) site. Any
+# __PLACEHOLDERS__ are filled at deploy time by bicep/modules/sentinel/web-app-rules.bicep, so
+# no site paths live in this file. Alert-only. Beta: see detections/sentinel/web-app/README.md.
+name: "[ARTEX] Web app: deprecated API version still answering a client"
+kind: Scheduled
+version: 0.1.0
+severity: Medium
+description: |-
+  One address got three or more successful answers from an API version you have retired but not
+  switched off. The current client never calls it, so whoever does is guessing at version numbers,
+  and old versions are where authorisation checks are most often missing: agents try /v1/ as soon as
+  they see /v2/. Set deprecatedApiRegex to the retired versions. Alert-only.
+queryFrequency: PT15M
+queryPeriod: PT15M
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Discovery
+  - InitialAccess
+relevantTechniques:
+  - T1190
+customDetails:
+  Answered: Answered
+  Requests: Requests
+  Paths: PathList
+  UserAgents: UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: "[ARTEX] Deprecated API used by {{SrcIp}} ({{Answered}} answered)"
+  alertDescriptionFormat: "{{Answered}} of {{Requests}} requests answered on {{PathList}}"
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+query: |-
+  // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
+  // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
+  // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
+  // CdnRanges are Cloudflare's published edges: add your own CDN or load balancer ranges.
+  let CdnRanges = dynamic([
+      "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+      "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32"]);
+  let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
+  let WebRequests = union isfuzzy=true
+      (Syslog
+          | where ProcessName == "__NGINX_IDENT__"
+          | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
+          | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
+          | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
+          | extend Fwd = iff(ipv6_is_in_any_range(XLast, TrustedProxies), XPrev, XLast)
+          | extend SrcIp = iff(ipv6_is_in_any_range(Peer, TrustedProxies) and isnotempty(parse_ipv6(Fwd)), Fwd, Peer)
+          | extend Path = tostring(split(RawPath, "?")[0]), Query = extract(@"\?(.*)$", 1, RawPath), Status = toint(StatusText)
+          | project TimeGenerated, Computer, SrcIp, Method, Path, Query, Status, UserAgent),
+      (W3CIISLog
+          | project TimeGenerated, Computer, SrcIp = cIP, Method = csMethod, Path = csUriStem,
+              Query = iff(csUriQuery == "-", "", csUriQuery), Status = toint(scStatus),
+              UserAgent = replace_string(csUserAgent, "+", " "))
+      | where isnotempty(SrcIp) and SrcIp !in ("127.0.0.1", "::1");
+  let DeprecatedApi = @"__DEPRECATED_API_REGEX__";
+  WebRequests
+  | where Path matches regex DeprecatedApi
+  | summarize Requests = count(), Answered = countif(Status between (200 .. 299)),
+      Paths = make_set_if(Path, Status between (200 .. 299), 10), Hosts = make_set(Computer, 4), Samples = make_set(Method, 4), UserAgents = make_set(UserAgent, 5),
+      FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by SrcIp
+  | where Answered >= 3
+  | extend Computer = tostring(Hosts[0]), HostList = strcat_array(Hosts, ", "),
+      SampleList = strcat_array(Samples, " | "), UserAgentList = strcat_array(UserAgents, " | ")
+  | extend PathList = strcat_array(Paths, ", ")
+  | project FirstSeen, LastSeen, SrcIp, Computer, Answered, Requests, PathList, HostList, UserAgentList

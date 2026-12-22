@@ -1,0 +1,22 @@
+id: "704a8c2a-4a42-5183-a15a-46e71e9170cf"
+name: "[ARTEX] Odd modules loaded into w3wp"
+description: "m15.dll (Binary Defense) and DLLs loaded from temp/ProgramData/user paths. Huntress's machine-key stealer runs purely in memory, so this will NOT catch that one. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+query: |
+  let Lookback = 14d;
+  DeviceImageLoadEvents
+  | where Timestamp > ago(Lookback)
+  | where InitiatingProcessFileName =~ "w3wp.exe"
+  | where FileName =~ "m15.dll"
+      or FolderPath has_any (@"\Windows\Temp\", @"\ProgramData\", @"\Users\", @"\AppData\", @"\PerfLogs\")
+  | summarize
+      FirstSeen = min(Timestamp)
+      , LastSeen = max(Timestamp)
+      , Loads = count()
+      , Paths = make_set(FolderPath, 20)
+      , Hashes = make_set(SHA256, 20)
+      by DeviceName, FileName
+  | order by FirstSeen asc
+tactics:
+  - Persistence
+techniques:
+  - T1505.004

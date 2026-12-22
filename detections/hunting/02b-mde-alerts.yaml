@@ -1,0 +1,47 @@
+id: "1c387fb0-1e71-5d15-9961-d2bec9922d83"
+name: "[ARTEX] Defender for Endpoint alerts Microsoft lists for this activity"
+description: "\"Publicly disclosed ASP.NET machine key\" is informational: the server uses a key that is in a public list. Treat it as a rotate-now finding, not proof of attack. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+query: |
+  let Lookback = 14d;
+  let AlertTitles = dynamic([
+      "IIS worker process loaded suspicious .NET assembly"
+      , "Possible IIS compromise"
+      , "Possible IIS web shell"
+      , "Suspicious behavior by Web server process"
+      , "Suspicious web shell detected"
+      , "Possible web server post-exploitation activity"
+      , "Possible web shell file and post-exploitation activity"
+      , "Possible web shell installation"
+      , "Potential human-operated malicious activity"
+      , "Process loaded suspicious .NET assembly"
+      , "Suspicious processes indicative of a web shell"
+      , "Suspicious w3wp.exe activity in Exchange"
+      , "Suspicious IIS worker process behavior"
+      , "Possible exploitation of Exchange Server vulnerabilities"
+      , "Possible exploitation of SharePoint server vulnerabilities"
+      , "Potential ASP.NET path-handling abuse detected"
+      , "Publicly disclosed ASP.NET machine key"
+      ]);
+  AlertInfo
+  | where Timestamp > ago(Lookback)
+  | where Title in~ (AlertTitles)
+  | join kind=inner (
+      AlertEvidence
+      | where Timestamp > ago(Lookback)
+      | where EntityType == "Machine"
+      | distinct AlertId, DeviceId, DeviceName
+      ) on AlertId
+  | summarize
+      FirstSeen = min(Timestamp)
+      , LastSeen = max(Timestamp)
+      , AlertCount = dcount(AlertId)
+      , Titles = make_set(Title)
+      , Sources = make_set(ServiceSource)
+      by DeviceName
+  | order by AlertCount desc
+tactics:
+  - InitialAccess
+  - Execution
+techniques:
+  - T1190
+  - T1059

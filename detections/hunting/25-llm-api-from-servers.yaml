@@ -1,0 +1,40 @@
+id: "1a3d9236-0e6b-52c6-805e-f0d40917f87a"
+name: "[ARTEX] LLM API traffic from servers that have no reason to make it"
+description: "Strobes: outbound connections to LLM endpoints from hosts with no reason to make them. Covers a compromised server used as an agent host, and an ARTEX console somebody stood up on a server. Ollama's default port 11434 is included for self-hosted models. Add your AI-enabled apps to the Approved lists. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+query: |
+  let Lookback = 14d;
+  let LlmEndpoints = dynamic([
+      "api.openai.com", "api.anthropic.com", "api.deepseek.com", "api.moonshot.ai", "api.moonshot.cn"
+      , "generativelanguage.googleapis.com", "openrouter.ai", "api.together.xyz", "api.groq.com"
+      , "api.mistral.ai", "api.x.ai", "dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com"
+      , "api.siliconflow.cn", "api.siliconflow.com", "api.fireworks.ai", "api.cohere.com"
+      , "api.perplexity.ai", "open.bigmodel.cn", "openai.azure.com"
+      ]);
+  let ApprovedAiHosts = dynamic([]);
+  let ApprovedAiProcesses = dynamic([]);
+  let Servers = DeviceInfo
+      | where Timestamp > ago(7d)
+      | summarize arg_max(Timestamp, DeviceType, OSPlatform) by DeviceId
+      | where DeviceType =~ "Server" or OSPlatform has "Server"
+      | project DeviceId;
+  DeviceNetworkEvents
+  | where Timestamp > ago(Lookback)
+  | where RemoteUrl has_any (LlmEndpoints) or RemotePort == 11434
+  | where DeviceId in (Servers)
+  | where DeviceName !in~ (ApprovedAiHosts) and InitiatingProcessFileName !in~ (ApprovedAiProcesses)
+  | extend FromWebWorker = InitiatingProcessFileName =~ "w3wp.exe" or InitiatingProcessParentFileName =~ "w3wp.exe"
+  | summarize
+      FirstSeen = min(Timestamp)
+      , LastSeen = max(Timestamp)
+      , Connections = count()
+      , Endpoints = make_set(coalesce(RemoteUrl, strcat(RemoteIP, ":", RemotePort)), 10)
+      , Processes = make_set(InitiatingProcessFileName, 10)
+      , CommandLines = make_set(InitiatingProcessCommandLine, 5)
+      , FromWebWorker = max(toint(FromWebWorker))
+      by DeviceName
+  | order by FromWebWorker desc, Connections desc
+tactics:
+  - CommandAndControl
+techniques:
+  - T1071.001
+  - T1102

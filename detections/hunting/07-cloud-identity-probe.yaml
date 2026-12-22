@@ -1,0 +1,48 @@
+id: "724080a7-25d7-55f4-9029-ed02d6151792"
+name: "[ARTEX] Cloud identity probing from IIS hosts"
+description: "Azure IMDS / GCP metadata (169.254.169.254) and the Azure Arc local identity endpoint (localhost:40342). Microsoft and eSentire both saw this after exploitation. Runs in Defender XDR advanced hunting, and in Sentinel if the Defender XDR connector streams the Device and Alert tables. Interactive hunting query, not a scheduled rule."
+query: |
+  let Lookback = 14d;
+  let IISServers = DeviceProcessEvents
+      | where Timestamp > ago(30d)
+      | where FileName =~ "w3wp.exe"
+      | distinct DeviceId;
+  let SuspectInitiators = dynamic(["w3wp.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "curl.exe", "certutil.exe", "wget.exe"]);
+  union
+      (
+      DeviceNetworkEvents
+      | where Timestamp > ago(Lookback)
+      | where DeviceId in (IISServers)
+      | where RemoteIP == "169.254.169.254"
+          or (RemotePort == 40342 and RemoteIP in ("127.0.0.1", "::1"))
+          or RemoteUrl has "metadata.google.internal"
+      | where InitiatingProcessFileName in~ (SuspectInitiators) or InitiatingProcessParentFileName =~ "w3wp.exe"
+      | project
+          Timestamp
+          , DeviceName
+          , Source = "Network"
+          , Detail = strcat(RemoteIP, ":", RemotePort, " ", RemoteUrl)
+          , InitiatingProcessFileName
+          , InitiatingProcessCommandLine
+      ),
+      (
+      DeviceProcessEvents
+      | where Timestamp > ago(Lookback)
+      | where DeviceId in (IISServers)
+      | where ProcessCommandLine has_any ("169.254.169.254", "metadata.google.internal", "IDENTITY_ENDPOINT", "IMDS_ENDPOINT")
+          or ProcessCommandLine contains "localhost:40342"
+          or ProcessCommandLine contains "127.0.0.1:40342"
+      | project
+          Timestamp
+          , DeviceName
+          , Source = "CommandLine"
+          , Detail = ProcessCommandLine
+          , InitiatingProcessFileName
+          , InitiatingProcessCommandLine
+      )
+  | order by Timestamp asc
+tactics:
+  - CredentialAccess
+  - Discovery
+techniques:
+  - T1552.005

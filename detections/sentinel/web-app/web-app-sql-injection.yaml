@@ -1,0 +1,88 @@
+key: web-app-sql-injection
+# Generic web-application rule: works on any nginx (Syslog) or IIS (W3CIISLog) site. Any
+# __PLACEHOLDERS__ are filled at deploy time by bicep/modules/sentinel/web-app-rules.bicep, so
+# no site paths live in this file. Alert-only. Beta: see detections/sentinel/web-app/README.md.
+name: "[ARTEX] Web app: SQL injection probing in request parameters"
+kind: Scheduled
+version: 0.1.0
+severity: Medium
+description: |-
+  Three or more requests from one address carried SQL injection in a URL parameter (UNION SELECT, a
+  tautology such as ' or 1=1, a time delay such as sleep() or WAITFOR DELAY, information_schema,
+  xp_cmdshell, error-based extractvalue or updatexml) and at least one was answered with 200 or 500.
+  A 500 matters: a query that breaks is often the first sign the parameter reaches the database.
+  Second-order injection, where the payload goes in through a form and runs later, never shows in
+  the URL; it needs the application's own logging. Alert-only.
+queryFrequency: PT15M
+queryPeriod: PT15M
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - InitialAccess
+relevantTechniques:
+  - T1190
+customDetails:
+  Answered: Answered
+  Errors: Errors
+  Attempts: Attempts
+  Paths: PathList
+  Samples: SampleList
+  UserAgents: UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: "[ARTEX] SQL injection probing from {{SrcIp}} ({{Attempts}} requests)"
+  alertDescriptionFormat: "Probes against {{PathList}}. Samples: {{SampleList}}"
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+query: |-
+  // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
+  // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
+  // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
+  // CdnRanges are Cloudflare's published edges: add your own CDN or load balancer ranges.
+  let CdnRanges = dynamic([
+      "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+      "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32"]);
+  let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
+  let WebRequests = union isfuzzy=true
+      (Syslog
+          | where ProcessName == "__NGINX_IDENT__"
+          | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
+          | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
+          | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
+          | extend Fwd = iff(ipv6_is_in_any_range(XLast, TrustedProxies), XPrev, XLast)
+          | extend SrcIp = iff(ipv6_is_in_any_range(Peer, TrustedProxies) and isnotempty(parse_ipv6(Fwd)), Fwd, Peer)
+          | extend Path = tostring(split(RawPath, "?")[0]), Query = extract(@"\?(.*)$", 1, RawPath), Status = toint(StatusText)
+          | project TimeGenerated, Computer, SrcIp, Method, Path, Query, Status, UserAgent),
+      (W3CIISLog
+          | project TimeGenerated, Computer, SrcIp = cIP, Method = csMethod, Path = csUriStem,
+              Query = iff(csUriQuery == "-", "", csUriQuery), Status = toint(scStatus),
+              UserAgent = replace_string(csUserAgent, "+", " "))
+      | where isnotempty(SrcIp) and SrcIp !in ("127.0.0.1", "::1");
+  let SqlInjection = @"(?i)(union(\s|/\*.*?\*/)+(all(\s|/\*.*?\*/)+)?select)|('\s*(or|and)\s+'?\d+'?\s*=\s*'?\d)|(sleep\s*\(\s*\d)|(pg_sleep\s*\()|(waitfor\s+delay)|(benchmark\s*\()|(information_schema)|(xp_cmdshell)|(extractvalue\s*\()|(updatexml\s*\()";
+  WebRequests
+  | where isnotempty(Query)
+  | extend Decoded = url_decode(replace_string(Query, "+", " "))
+  | where Decoded matches regex SqlInjection
+  | summarize Attempts = count(), Answered = countif(Status between (200 .. 299)), Errors = countif(Status == 500),
+      Paths = make_set(Path, 10), Hosts = make_set(Computer, 4),
+      Samples = make_set(strcat(Path, "?", Decoded), 8), UserAgents = make_set(UserAgent, 5),
+      FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated) by SrcIp
+  | where Attempts >= 3 and (Answered + Errors) >= 1
+  | extend Computer = tostring(Hosts[0]), HostList = strcat_array(Hosts, ", "),
+      SampleList = strcat_array(Samples, " | "), UserAgentList = strcat_array(UserAgents, " | ")
+  | extend PathList = strcat_array(Paths, ", ")
+  | project FirstSeen, LastSeen, SrcIp, Computer, Answered, Errors, Attempts, PathList, SampleList, HostList, UserAgentList

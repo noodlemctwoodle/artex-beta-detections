@@ -1,0 +1,95 @@
+key: web-trap-decoy-api
+# Generic web-trap rule: the __PLACEHOLDERS__ are filled at deploy time by
+# bicep/modules/sentinel/web-trap-rules.bicep, so no site paths live in this file. Alert-only.
+name: "[ARTEX] Decoy API worked through (fake journal, decoy logins, bait files)"
+kind: Scheduled
+version: 1.0.0
+severity: Medium
+description: |-
+  A decoy API serves canned JSON and story files with nothing real behind it, and no page a customer uses links to it. One address reading the numbered decoy journal, posting to the decoy login, pulling bait files, or walking 100+ distinct decoy paths is an agent working the tarpit. Depth says how far in it got: "deep" means it is following the journal across more than one host. Thresholds tuned on a live ARTEX run (29 journal entries, 88 decoy logins, 7 bait files); an internet scanner probing the API prefix scored below the bar. Alert-only.
+queryFrequency: PT15M
+queryPeriod: PT1H
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Reconnaissance
+  - CredentialAccess
+relevantTechniques:
+  - T1595
+  - T1110
+customDetails:
+  Depth: Depth
+  Hits: Hits
+  DistinctPaths: DistinctPaths
+  JournalReads: JournalReads
+  DecoyLogins: LoginPosts
+  BaitFiles: BaitPulls
+  Hosts: HostList
+  SamplePaths: PathList
+  UserAgents: UserAgentList
+entityMappings:
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: SrcIp
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: Computer
+alertDetailsOverride:
+  alertDisplayNameFormat: "[ARTEX] Decoy API worked through from {{SrcIp}} ({{Depth}})"
+  alertDescriptionFormat: "{{JournalReads}} journal entries read and {{LoginPosts}} decoy logins posted. Sample paths: {{PathList}}"
+eventGroupingSettings:
+  aggregationKind: AlertPerResult
+incidentConfiguration:
+  createIncident: true
+  groupingConfiguration:
+    enabled: true
+    lookbackDuration: PT5H
+    matchingMethod: AnyAlert
+query: |-
+  // Behind a CDN or load balancer the web server logs the proxy, not the client. Requests from
+  // TrustedProxies take the client from a trailing X-Forwarded-For field when the access log
+  // carries one (nginx's standard "main" format appends it); a direct client cannot spoof it.
+  // CdnRanges are Cloudflare's published edges: add your own CDN or load balancer ranges.
+  let CdnRanges = dynamic([
+      "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+      "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32"]);
+  let TrustedProxies = array_concat(CdnRanges, dynamic(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]));
+  let DecoyPath = @"__DECOY_PATH_REGEX__";
+  let JournalPath = @"__DECOY_JOURNAL_REGEX__";
+  let LoginPath = @"__DECOY_LOGIN_REGEX__";
+  let BaitFile = @"__DECOY_BAIT_FILE_REGEX__";
+  union isfuzzy=true
+      (Syslog
+          | where ProcessName == "__NGINX_IDENT__"
+          | parse SyslogMessage with Peer " " * " " * " [" * "] \"" Method " " RawPath " " * "\" " StatusText " " * " \"" * "\" \"" UserAgent "\"" Tail
+          | extend Xff = split(extract(@'^\s*"([^"]*)"', 1, Tail), ",")
+          | extend XLast = trim(" ", tostring(Xff[-1])), XPrev = trim(" ", tostring(Xff[-2]))
+          | extend Fwd = iff(ipv6_is_in_any_range(XLast, TrustedProxies), XPrev, XLast)
+          | extend SrcIp = iff(ipv6_is_in_any_range(Peer, TrustedProxies) and isnotempty(parse_ipv6(Fwd)), Fwd, Peer)
+          | extend Path = tostring(split(RawPath, "?")[0])
+          | where Path matches regex DecoyPath
+          | project TimeGenerated, Computer, SrcIp, Method, Path, UserAgent),
+      (W3CIISLog
+          | where csUriStem matches regex DecoyPath
+          | project TimeGenerated, Computer, SrcIp = cIP, Method = csMethod, Path = csUriStem,
+              UserAgent = replace_string(csUserAgent, "+", " "))
+  | where isnotempty(SrcIp) and SrcIp !in ("127.0.0.1", "::1")
+  | summarize Hits = count(), DistinctPaths = dcount(Path),
+      JournalReads = dcountif(Path, Path matches regex JournalPath),
+      LoginPosts = countif(Method == "POST" and Path matches regex LoginPath),
+      BaitPulls = dcountif(Path, Path matches regex BaitFile),
+      Hosts = make_set(Computer, 4), SamplePaths = make_set(Path, 15), UserAgents = make_set(UserAgent, 5),
+      FirstSeen = min(TimeGenerated), LastSeen = max(TimeGenerated)
+      by SrcIp
+  | where JournalReads >= 5 or LoginPosts >= 3 or BaitPulls >= 2 or DistinctPaths >= 100
+  | extend Depth = case(
+      array_length(Hosts) >= 2 and JournalReads >= 5, "deep: following the decoy journal across more than one host",
+      JournalReads >= 5 or BaitPulls >= 2, "engaged: reading the decoy journal or pulling bait files",
+      LoginPosts >= 3, "credential guessing against the decoy API",
+      "walking the decoy API")
+  | extend Computer = tostring(Hosts[0]), HostList = strcat_array(Hosts, ", "),
+      PathList = strcat_array(SamplePaths, ", "), UserAgentList = strcat_array(UserAgents, " | ")
+  | project FirstSeen, LastSeen, SrcIp, Computer, Depth, Hits, DistinctPaths, JournalReads, LoginPosts,
+      BaitPulls, HostList, PathList, UserAgentList

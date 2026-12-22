@@ -1,0 +1,20 @@
+id: "53ecc537-d32a-5499-9fdd-179172b9e249"
+name: "[ARTEX] Exchange servers that cannot get the December SU"
+description: "Exchange 2016 (15.1.x) and 2019 (15.2.x below the SE builds) are out of support and get no December SU. Exchange SE RTM starts at build 15.2.2562. The .NET and IIS fixes still apply to every Exchange server, management-only servers included. Runs in Defender XDR advanced hunting only. Interactive hunting query, not a scheduled rule."
+query: |
+  DeviceTvmSoftwareInventory
+  | where SoftwareVendor =~ "microsoft"
+  | where SoftwareName has "exchange_server"
+  | extend Build = parse_version(SoftwareVersion)
+  | extend Status = case(
+      SoftwareVersion startswith "15.1.", "Exchange 2016: out of support, no December SU"
+      , SoftwareVersion startswith "15.2." and Build < parse_version("15.2.2562.0"), "Exchange 2019: out of support, no December SU"
+      , SoftwareVersion startswith "15.2.", "Exchange SE: install the December SU and both Windows/.NET updates"
+      , "Check manually"
+      )
+  | project DeviceName, SoftwareName, SoftwareVersion, Status
+  | order by Status asc, DeviceName asc
+tactics:
+  - InitialAccess
+techniques:
+  - T1190

@@ -1,0 +1,59 @@
+key: ransomware-extension-activity
+displayName: "[ARTEX] Ransomware file extension activity detected"
+isEnabled: true
+source: "Sentinel-As-Code (Apache-2.0), https://github.com/noodlemctwoodle/Sentinel-As-Code"
+description: |-
+  One process created or renamed more than five files with a known ransomware extension in an hour,
+  consistent with active encryption. Covers any host; the Mallox / .rox follow-on rule covers the
+  NemesIIS chain specifically. Adapted with an explicit extension filter: the upstream query counted
+  every file create, so busy processes (the Azure guest log collector, PowerShell policy tests) raised
+  it every hour on every Windows host. Upstream isolation, AV-scan and investigation actions removed.
+  Alert-only.
+  Source: Sentinel-As-Code (Apache-2.0), https://github.com/noodlemctwoodle/Sentinel-As-Code
+severity: high
+category: Impact
+mitreTechniques:
+  - T1486
+period: 1H
+impactedAssets:
+  - device
+entityMappings:
+  hosts:
+    - deviceIdColumn: DeviceId
+      nameColumn: DeviceName
+  accounts:
+    - sidColumn: InitiatingProcessAccountSid
+      nameColumn: InitiatingProcessAccountUpn
+customDetails:
+  FileCount: FileCount
+  Files: Files
+  Process: InitiatingProcessFileName
+  CommandLine: InitiatingProcessCommandLine
+responseActions: []
+query: |-
+  // Known ransomware extensions only. The upstream rule summarised every file create, so any process
+  // writing more than five files in an hour (the Azure guest agent, PowerShell) fired on every host.
+  let RangePrefix = "__PREFIX__";
+  let RansomExt = dynamic(["locked", "encrypted", "crypted", "crypt", "lockbit", "ryk", "conti", "rox", "mallox",
+      "akira", "basta", "royal", "hive", "clop", "cl0p", "ragnar", "phobos", "wncry", "wnry", "wncryt", "cerber",
+      "locky", "zepto", "dharma", "djvu", "medusa", "rhysida", "8base", "blacksuit", "babuk", "lockfile",
+      "avoslocker", "noescape", "qilin", "blackbyte"]);
+  DeviceFileEvents
+  | where Timestamp > ago(1h)
+  | where DeviceName startswith RangePrefix
+  | where ActionType in ("FileCreated", "FileRenamed")
+  | where FolderPath !startswith "C:\\Windows\\Temp"
+  | extend FileExtension = tolower(extract(@"\.([^.\\]+)$", 1, FileName))
+  | where FileExtension in (RansomExt)
+  | summarize (Timestamp, ReportId) = arg_max(Timestamp, ReportId),
+      FileCount = count(), FileList = make_set(FileName, 10)
+      by DeviceId, DeviceName,
+         InitiatingProcessAccountUpn, InitiatingProcessAccountSid,
+         InitiatingProcessFileName, InitiatingProcessCommandLine,
+         InitiatingProcessSHA1
+  | where FileCount > 5
+  | extend Files = strcat_array(FileList, ", ")
+  | project Timestamp, DeviceId, DeviceName, ReportId,
+            InitiatingProcessAccountUpn, InitiatingProcessAccountSid,
+            InitiatingProcessFileName, InitiatingProcessCommandLine,
+            InitiatingProcessSHA1, FileCount, Files
