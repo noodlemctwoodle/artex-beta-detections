@@ -235,4 +235,4 @@ description, and the MIT licence text is in
 
 ## Licence
 
-Apache License 2.0, see [LICENSE](LICENSE). Adapted third-party rules keep their original licence.
+Apache License 2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE). Adapted third-party rules keep their original licence.

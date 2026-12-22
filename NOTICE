@@ -1,0 +1,14 @@
+ARTEX beta detections
+Copyright 2026 noodlemctwoodle
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Some rules are adapted from third-party work and keep their original licence,
+which is NOT replaced by the Apache License above. Each is credited in its own
+description and listed in detections/THIRD-PARTY-NOTICES.md, including rules
+adapted from ThreatDefence's agentic-attack-detections
+(https://github.com/ThreatDefence/agentic-attack-detections, MIT).
+
+These rules will be merged into Sentinel-As-Code
+(https://github.com/noodlemctwoodle/Sentinel-As-Code), and this repository
+will then be archived.
