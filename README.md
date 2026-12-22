@@ -21,8 +21,8 @@ its part is published.
 | Part | Published | What it covers |
 | --- | --- | --- |
 | [Part 1: The pentest tool attackers adopted](BLOG-PART-1-URL) | 22 December 2026 | What ARTEX is, why attackers took to it, and what it did to a static site |
-| [Part 2: Local models, cloud models, and what it got into](BLOG-PART-2-URL) | 29 December 2026 | Running it on local and hosted models against a test estate, and what it reached |
-| [Part 3: Detecting ARTEX in Defender XDR and Sentinel](BLOG-PART-3-URL) | 5 January 2027 | The alerts Defender raised on its own, the gaps, and the rules in this repository that fill them |
+| [Part 2: What a hosted model changed](BLOG-PART-2-URL) | 29 December 2026 | Running it on local and hosted models against a test estate, and what it reached |
+| [Part 3: Catching an AI agent in Defender and Sentinel](BLOG-PART-3-URL) | 5 January 2027 | The alerts Defender raised on its own, the gaps, and the rules in this repository that fill them |
 | [Part 4: Setting traps for AI agents](BLOG-PART-4-URL) | 12 January 2027 | Canary instructions, a decoy API and a home-made human check, and the web-trap rules that watch them |
 
 ## What's here
